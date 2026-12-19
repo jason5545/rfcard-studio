@@ -66,7 +66,24 @@ internal fun SettingsSheet(state: UiState, idle: Boolean, model: StudioViewModel
                 Sources(choice, preview.candidate, idle, model::pick)
                 HorizontalDivider()
             }
-            LookFor(state.options, state.phone?.builtInPack, idle, model::change)
+            LookFor(state, idle, model::change) {
+                onDismiss()
+                model.askAddBack()
+            }
+            // LOCAL ONLY, NOT FOR COMMIT (Jason, 2026-12-19): to run the test of the built-in combos on his phone; remove after.
+            Row(
+                Modifier.fillMaxWidth().toggleable(state.localChinaSim, enabled = idle, role = Role.Switch, onValueChange = model::setLocalChinaSim).padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("本機測試：當作裝著中國 SIM", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "只有這支手機的這個版本有，不會發布。開啟後，內建 5G 組合開著時，上面會出現「測試內建 5G 組合」，按下去是真的寫入並重新啟動數據機。跑完請關掉。",
+                        Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(state.localChinaSim, null, enabled = idle)
+            }
             state.phone?.subband?.let { subband ->
                 HorizontalDivider()
                 SubBands(subband, state, idle, model, onAsk)
@@ -262,7 +279,9 @@ private fun SourceRow(values: List<String>, header: Boolean = false) {
 }
 
 @Composable
-private fun LookFor(options: Options, pack: FiveGPack?, idle: Boolean, onChange: (Options) -> Unit) = Part(R.string.options) {
+private fun LookFor(state: UiState, idle: Boolean, onChange: (Options) -> Unit, onTest: () -> Unit) = Part(R.string.options) {
+    val options = state.options
+    val pack = state.phone?.builtInPack
     SwitchRow(R.string.option_endc, stringResource(R.string.option_endc_note), options.endc, idle) { onChange(options.copy(endc = it)) }
     SwitchRow(R.string.option_nrca, stringResource(R.string.option_nrca_note), options.nrca, idle) { onChange(options.copy(nrca = it)) }
     if (pack != null) {
@@ -271,6 +290,19 @@ private fun LookFor(options: Options, pack: FiveGPack?, idle: Boolean, onChange:
             else stringResource(R.string.built_in_needs_5g)
         SwitchRow(R.string.built_in_5g, note, options.useBuiltInPack, idle && (has5G || options.useBuiltInPack)) {
             onChange(options.copy(useBuiltInPack = it))
+        }
+        // China hardware with a China SIM: the test that finds the combos the modem cannot run, and what it left out.
+        if (state.canAddBack) {
+            val held = state.held
+            Text(
+                stringResource(R.string.add_back_setting_note) + when {
+                    held == null -> ""
+                    held.isEmpty() -> "\n" + stringResource(R.string.add_back_setting_none_held)
+                    else -> "\n" + stringResource(R.string.add_back_setting_held, held.size)
+                },
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onTest, enabled = idle) { Text(stringResource(if (held == null) R.string.add_back_setting else R.string.add_back_setting_again)) }
         }
     }
     SwitchRow(R.string.option_ul_ca, stringResource(R.string.option_ul_ca_note), options.ulCa, idle) { onChange(options.copy(ulCa = it)) }
