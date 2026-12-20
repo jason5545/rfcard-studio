@@ -14,7 +14,9 @@ package im.hiroki.rfcardstudio.rfcard
  *   tracker output of the base's cmn ([baseCmn]) on paths no stock row pairs so (each crashed the OnePlus 13's modem
  *   on 2026-12-17: get_channel_based_rx_alloc, and rf_nr5g_scout_cfg.c:1287 again);
  * - a resource that is not the base card's own names one LNA input of the base's cmn twice: two antennas taken for four
- *   (B7 on the OnePlus 15, 2026-12-20);
+ *   (B7 on the OnePlus 15, 2026-12-20). Receive paths the card's own resources name together are let through: the
+ *   OnePlus 15 firmware's 0400 has its low bands at 4RX on three inputs (B28 on 35, 36, 254, 37), and a new n28
+ *   resource on those paths with other receivers is that card's own doing;
  * - a path ([slotPath], both bytes) is not one the base card's own rows give that band in that direction: read by its low
  *   byte alone, the OnePlus 15's n41 came out transmitting on 60, B8's receive path, for 316 (2026-12-18).
  *
@@ -36,6 +38,7 @@ internal fun receiverClashes(baseRaw: ByteArray, builtRaw: ByteArray, baseCmn: B
     val stock = HashSet<Pair<List<Int>, List<Int>>>()
     val base = RfCardEndc.Card(baseRaw)
     val own = (base.r31 + base.r61).toSet()
+    val ownRx = own.mapTo(HashSet()) { RfCardEndc.rxPaths(it) }
     for (table in base.rows.values) {
         for (row in table) {
             val comps = base.components(row)
@@ -60,7 +63,7 @@ internal fun receiverClashes(baseRaw: ByteArray, builtRaw: ByteArray, baseCmn: B
             for (c in comps) {
                 if (c.contiguous && c.resources.isEmpty()) out.add("$number/$index: n${c.band} contiguous without a resource list")
                 for (v in c.resources) if (resourceReceivers(v).any { it !in phoneCards }) out.add("$number/$index: ${tag(c, v)} is not a receiver of this phone")
-                for (v in c.resources) if (v !in own) {
+                for (v in c.resources) if (v !in own && RfCardEndc.rxPaths(v) !in ownRx) {
                     val inputs = RfCardEndc.rxPaths(v).flatMap { paths[it]?.lna.orEmpty() }
                     if (inputs.size != inputs.toSet().size) out.add("$number/$index: ${tag(c, v)} names an LNA input twice")
                 }
