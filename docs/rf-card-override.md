@@ -56,7 +56,7 @@ the donor's route row by the components' band, UL presence, DL MIMO and UL/DL ba
 one**. The route descriptor is copied; the RF resource behind it (field 5.31, the card's own path numbers) is not: it
 is translated to the phone card's own resources. A variant is left out, and listed with why, when its row is not
 unique, when a path has no counterpart on the phone card, when two bands would share a path, an LNA input or a
-receiver, or when it pairs mid/high-band paths the phone card never routes together. The rest is built. The UL QAM index in a record is
+receiver, when a band at four antennas would name one LNA input twice (1.4.12), or when it pairs mid/high-band paths the phone card never routes together. The rest is built. The UL QAM index in a record is
 the card's own numbering too (0542 and 0850 write 1 and 3 where 055x and 068x write 2 and 5), so a donor record takes
 the phone card's. The base card's records, rows and other fields are kept; new rows go in where they sort.
 

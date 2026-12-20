@@ -44,14 +44,14 @@ And, as threads on XDA have always opened:
 
 ## Phones
 
-Counts are the phone's own card before → after, built by 1.4.9 from the firmware named below, without the built-in 5G combos.
+Counts are the phone's own card before → after, built by 1.4.12 from the firmware named below, without the built-in 5G combos.
 
 | Phone | Chip | Written to a phone | Card | LTE CA | EN-DC | NR-CA |
 |---|---|---|---|---|---|---|
 | OnePlus 13 | SM8750 | Yes, runs normally | 0542 | 132 → 761 | 64 → 434 | 66 → 1679 |
-| OnePlus 15 | SM8850 | Yes on the international ROM; China ROM: n41 open | 0305 | 139 → 1307 | 76 → 588 | 113 → 1500 |
+| OnePlus 15 | SM8850 | Yes on the international ROM; China ROM: n41 open | 0305 | 139 → 1196 | 76 → 588 | 113 → 1500 |
 | OnePlus 15R / Ace 6T | SM8850 | No | not known | | | |
-| OnePlus 16 | SM8975 | No | 0601 | 157 → 449 | 82 → 585 | 133 → 599 |
+| OnePlus 16 | SM8975 | No | 0601 | 157 → 435 | 82 → 585 | 133 → 599 |
 | POCO F8 Ultra / Redmi K90 Pro Max | SM8850 | No | 1315 (1.4.2) | 1378 → 2240 | 1771 → 2002 | 817 → 1411 |
 
 ### OnePlus 13
@@ -67,10 +67,13 @@ China hardware on the international ROM (CPH2653). Every version below was check
 - 1.4.2: up to 1.4.1 some EN-DC combos crashed the modem when the network set them up: two bands transmitted on one device, or n78 was given a receiver only the other phone has. 1.4.2 leaves those out: 509 → 434 EN-DC; with the other phone's cards 656 → 530 EN-DC and 2068 → 2036 NR-CA. Written on 12/17, no crash since.
 - 1.4.5: no transmit power class from another phone's cards that this phone's cards do not have: 2036 → 2025 NR-CA.
 - 1.4.9: a path number is read as the two bytes it is. 0542's own paths end at 220, but 26 of the 43 cards have paths above 255, and their combos had been translated by the low byte alone. Two bands of an LTE CA or NR-CA row no longer transmit through one device, as in EN-DC already: 783 → 761 LTE CA, 2025 → 1998 NR-CA with the built-in 5G combos. The build before held 62 such LTE rows, ten of them B1 + B3 + B8 with B3 and B8 on one device. The modem had crashed four times on 12/17 with those three bands (`trm_rf_alloc.cpp:1696`, bands 0x85); these rows were likely why, not confirmed.
+- 1.4.12: a new resource no longer names one LNA input twice (the OnePlus 15's B7, below). 0542's build is byte for byte that of 1.4.11. With an international card as the phone's own it is not: 0550 with 0680 as a source had B28 at four antennas on paths 119, 120, 119, 120, in 42 rows.
 
 ### OnePlus 15
 
 **International ROM: works.** A China OnePlus 15 on the international ROM (CPH2747, OxygenOS 16), card 0305, written with 1.4.9 on 12/18: 139 → 1179 LTE CA, 76 → 543 EN-DC, 105 → 1220 NR-CA (OxygenOS 16's 0305 is not the same as 17's). On Chunghwa Telecom it aggregates B7 + B7 + B3 + B3, a combo 0305 does not ship with.
+
+On OxygenOS 17 (CPH2747_17.0.1.203) and another network, a second one's modem crashed within minutes of a write with 1.4.11: `trm_rf_alloc.cpp:2441`, bands 0x41 (B1 + B7), and once 0x5 (B1 + B3). 0305 has B7 on two antennas: two sets of paths (290 / 291 / 660 / 661 and 300 / 301 / 662 / 663) on the same two LNA inputs. Up to 1.4.11 a build joined the two sets into B7 at four antennas, in 151 rows. 1.4.12 leaves such a resource out, so B7 stays at two antennas: 1307 → 1196 LTE CA, EN-DC and NR-CA as before. Found and fixed by boy12hoody ([#1](https://github.com/jason5545/rfcard-studio/pull/1)), whose phone then ran 36 minutes without a crash on a build with this rule and a second one that 1.4.12 does not have; 1.4.12 itself has not been on that phone yet, and the crash on B1 + B3 is not explained. "Find combos" also ran out of memory there (60 cards, a 256 MB heap); 1.4.12 asks for the large heap and builds fewer cards at once.
 
 **China ROM (PLK110) on China Mobile SA: n41 open.**
 
@@ -88,6 +91,7 @@ China hardware on the international ROM (CPH2653). Every version below was check
 | 1.4.5 | | | | 569 EN-DC, 1227 NR-CA |
 | 1.4.9 | 139 → 1307 | 76 → 588 | 113 → 1500 | 631 EN-DC, 1690 NR-CA |
 | 1.4.10 | | | | the same; the test starts from 591 EN-DC, 1500 NR-CA |
+| 1.4.12 | 139 → 1196 | 76 → 588 | 113 → 1500 | the same as 1.4.9 and 1.4.10 |
 
 ### Others
 
@@ -212,7 +216,7 @@ the partition backup; those are the Android app's.
 
 The packages are on the [releases page](https://github.com/jason5545/rfcard-studio/releases), from 1.4.5 in the same
 release as the Android app and under its version number (1.4.10 and 1.4.11 changed nothing in this program and have the Android app
-alone: the packages of 1.4.9 are the latest): a DMG for macOS (Apple Silicon, signed with a Developer ID and notarized by Apple), an MSI for
+alone): a DMG for macOS (Apple Silicon, signed with a Developer ID and notarized by Apple), an MSI for
 Windows (x64) and a DEB for Linux (amd64). Each carries adb. The Windows package is not signed: SmartScreen asks
 before it runs the installer («More info», then «Run anyway»). From the source:
 
