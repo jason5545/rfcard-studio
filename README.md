@@ -130,8 +130,8 @@ too. On Taiwan Mobile's 9560 this works: on 12/18 the phone stayed on it with vo
 cells 20 times among 12 cells on 9560 with data going through on every one. A cell has to put its random access where
 28A's part transmits; one cell seen so far (PCI 429) puts it higher and does not answer: with B28 locked alone the
 phone does not connect there (12/18, 189 preambles unanswered). With the switch on and no band locked the phone can
-still settle on that cell's 9560 while idle. On 12/21 it did, at the edge of that cell's coverage (RSRP about
--115 dBm): the first data waited some 36 seconds (11 connection requests, 220 preambles unanswered) until the phone
+still settle on that cell's 9560 while idle. On 12/21 it did, at the edge of that cell's coverage (RSRP -115 to
+-120 dBm): the first data waited some 36 seconds (11 connection requests, 220 preambles unanswered) until the phone
 moved by itself to B3 of the same base station and connected at once. On the other days of daily use, 12/18 to 12/20,
 with the switch on and no band locked, the main carrier was B1, B3 or 5G SA, and 9560 was paired with it as a
 secondary at normal signal strength and quality. That one cell at weak signal is the only case seen, and the switch
