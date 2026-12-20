@@ -321,7 +321,8 @@ class ResourceTranslator(
             for (k in slots) setSlotPath(values, k, tops.getValue(k))
             // The votes can put two of the base's 2RX sets into one 4RX resource. On 0305 B7's 291, 301 and 661, 663 are
             // the same two LNA inputs, so that is two antennas named twice: 151 rows of a build had it, none of the
-            // card's own, and the modem crashed on B1 + B7 until they were gone (2026-12-20, trm_rf_alloc.cpp:2441).
+            // card's own, and the modem had crashed on B1 + B7 (2026-12-20, trm_rf_alloc.cpp:2441); whether these rows
+            // alone were why has not been tried on a phone.
             val inputs = RX_SLOTS.filter { slotUsed(values, it) }.flatMap { baseLna[slotPath(values, it)].orEmpty() }
             if (inputs.size == inputs.toSet().size) result.add(Option(-1, 0, ResourcePick.new(values), values))
         }
