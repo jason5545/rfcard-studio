@@ -508,9 +508,8 @@ fun matchTargets(
 }
 
 /**
- * The modem's sort key of a route row (res_twca_routes.py row_band_key): the band of each component, in row order.
- * Every stock card keeps each route table in this order, and the modem finds a row with a lower-bound binary search
- * over it (rfc_ca_bg_entries_binary_search), so a row out of order is never found.
+ * Coarse LTE search key (res_twca_routes.py row_band_key): the band of each component, in row order.
+ * [RouteOrder] also orders the variants within each equal-band run.
  */
 fun rowBandKey(row: List<Int>, descriptors: List<ByteKey>, mappings: List<Pair<Int, Int>>): List<Int> =
     row.dropLast(1).map { routeId -> RfDescriptor.band(descriptors[mappings[routeId].first].bytes) }
@@ -550,7 +549,7 @@ fun bandOrderInversions(table: List<List<Int>>, descriptors: List<ByteKey>, mapp
     return (1 until keys.size).filter { compareBandKeys(keys[it], keys[it - 1]) < 0 }
 }
 
-/** Whether the modem's lower-bound search lands in the run of equal keys that holds [rowIndex]. */
+/** Whether the band-only search lands in the run of equal keys that holds [rowIndex]. */
 fun reachable(table: List<List<Int>>, rowIndex: Int, descriptors: List<ByteKey>, mappings: List<Pair<Int, Int>>): Boolean {
     val keys = table.map { rowBandKey(it, descriptors, mappings) }
     var position = lowerBound(keys, keys[rowIndex])

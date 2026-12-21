@@ -38,6 +38,10 @@ class RfCardGeneratorTest {
     private fun build(targets: List<String> = all, ulCa: Boolean = true, donor: String = "0550") =
         RfCardGenerator.generate(card("0542"), card(donor), targets, ulCa)
 
+    private fun pythonBuild(donor: ByteArray = card("0550"), lowerMimo: Boolean = false) = referenceBuild { sort ->
+        RfCardGenerator.generate(card("0542"), donor, all, ulCa = true, lowerMimo = lowerMimo, sortVariants = sort)
+    }
+
     @Test
     fun theDefaultsAreTheTwelveWithUlCa() {
         assertEquals(all, RfCardGenerator.DEFAULT_TARGETS)
@@ -47,7 +51,7 @@ class RfCardGeneratorTest {
 
     @Test
     fun card0542WithDonor0550GivesThePythonResByteForByte() {
-        val result = build()
+        val result = pythonBuild()
         assertTrue("rejected: ${result.rejections}", result.accepted)
         val efs = result.efsRes!!
         assertArrayEquals("EFS res differs from res_twca_routes.py", fixture("expected/0542_0_res_b28ulca.dat"), efs)
@@ -58,7 +62,7 @@ class RfCardGeneratorTest {
     @Test
     fun theDecompressedResMatchesToo() {
         // Checked on its own as well: if the zlib bytes ever differ, this says whether the content still agrees.
-        val raw = build().raw!!
+        val raw = pythonBuild().raw!!
         assertEquals(212894, raw.size)
         assertEquals("3ea4496834c0839291eff06c5fbde8419bc4cce19c902d18ec15cdf28afb620a", sha256Hex(raw))
     }
@@ -130,7 +134,7 @@ class RfCardGeneratorTest {
 
     @Test
     fun theSummaryMatchesThePythonSummary() {
-        assertSummary("expected/summary_b28ulca.json", build())
+        assertSummary("expected/summary_b28ulca.json", pythonBuild())
     }
 
     @Test
@@ -147,7 +151,7 @@ class RfCardGeneratorTest {
     @Test
     fun donor0552GivesTheSameFile() {
         // The translation lands on the same 0542 resources from either international card.
-        val result = build(donor = "0552")
+        val result = pythonBuild(card("0552"))
         assertEquals("f0011eb350d212a2da6243eb5000f794af5932a5e14b449f3504c094d2cccd12", sha256Hex(result.efsRes!!))
         assertEquals(146, result.summary!!.lteAfter)
     }
@@ -312,7 +316,7 @@ class RfCardGeneratorTest {
         // must be the one that ran clean on the phone before (EFS f218c1d7…, 162 LTE combos), without that combo, and since
         // 2026-12-16 without the one record whose row gave two bands one receiver (161), and since 2026-12-18 without
         // the five UL CA sub-variants whose two bands transmitted through one tracker output (156).
-        val result = RfCardGenerator.generate(card("0542"), fixture("mbn-all/rf_config_0850_0_0.mbn"), all, ulCa = true)
+        val result = pythonBuild(fixture("mbn-all/rf_config_0850_0_0.mbn"))
         assertEquals("b1985553e33ab640e9771da3932ed78d428486889e93054bd325be18db68b490", sha256Hex(result.efsRes!!))
         assertEquals(156, result.summary!!.lteAfter)
         assertEquals(listOf("8A-7A-7A-3A-3A", "7A-7A-3A-3A-1A", "7A-3C-1A", "28A-7A-3A", "28A-7A-1A", "28A-7A"), result.unbuiltTargets)
@@ -325,7 +329,7 @@ class RfCardGeneratorTest {
 
     @Test
     fun loweredMimoMatchesPythonByteForByte() {
-        val result = RfCardGenerator.generate(card("0542"), card("0550"), all, ulCa = true, lowerMimo = true)
+        val result = pythonBuild(lowerMimo = true)
         assertArrayEquals(fixture("expected/0542_0_res_lowered.dat"), result.efsRes!!)
         assertEquals("5cb93e0a17dd4c951713b03efdd42116d1d2aefdfaa0f43c943946b3ad50b83f", sha256Hex(result.efsRes!!))
         assertSummary("expected/summary_lowered.json", result)
@@ -336,7 +340,7 @@ class RfCardGeneratorTest {
 
     @Test
     fun loweredMimoWithDonor0850MatchesPython() {
-        val result = RfCardGenerator.generate(card("0542"), fixture("mbn-all/rf_config_0850_0_0.mbn"), all, ulCa = true, lowerMimo = true)
+        val result = pythonBuild(fixture("mbn-all/rf_config_0850_0_0.mbn"), lowerMimo = true)
         assertArrayEquals(fixture("expected/0542_0_res_lowered_0850.dat"), result.efsRes!!)
         assertEquals("221160401bd1c08d88f1fc354ef1e136a2c5dc4bb9086d944a3ca296f081eae5", sha256Hex(result.efsRes!!))
         assertSummary("expected/summary_lowered_0850.json", result)
@@ -394,7 +398,7 @@ class RfCardGeneratorTest {
 
     @Test
     fun withoutLoweredMimoNothingChanges() {
-        assertEquals("f0011eb350d212a2da6243eb5000f794af5932a5e14b449f3504c094d2cccd12", sha256Hex(RfCardGenerator.generate(card("0542"), card("0550"), all, ulCa = true, lowerMimo = false).efsRes!!))
+        assertEquals("f0011eb350d212a2da6243eb5000f794af5932a5e14b449f3504c094d2cccd12", sha256Hex(pythonBuild(lowerMimo = false).efsRes!!))
         assertEquals(0, build().summary!!.loweredRecords)
     }
 

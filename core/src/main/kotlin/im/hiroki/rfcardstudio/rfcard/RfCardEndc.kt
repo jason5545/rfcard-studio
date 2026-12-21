@@ -26,7 +26,7 @@ package im.hiroki.rfcardstudio.rfcard
  * lowering, an LTE mid/high-band component may take one of the base's own 2RX resources (B7 on 0542). A translated
  * resource keeps the donor's PLLs; when they clash and lowering does not help, each component may take any of the
  * base's own resources of its band and shape instead (Translator.reassign).
- * New rows go where they sort: by the number of NR components, then the band of each component.
+ * New rows sort by NR count, band tuple, then the variants within that tuple ([RouteOrder]).
  */
 object RfCardEndc {
 
@@ -1242,7 +1242,7 @@ object RfCardEndc {
         translators: Translators? = null,
         donorCard: String = "",
         own: Own? = null,
-        sortVariants: Boolean = false,
+        sortVariants: Boolean = true,
     ): Pair<ByteArray, Summary> {
         if (!hasEndc(raw)) throw IllegalArgumentException(NO_ENDC)
         if (!hasEndc(donorRaw)) throw IllegalArgumentException(NO_DONOR_ENDC)
@@ -1454,10 +1454,8 @@ object RfCardEndc {
         val checkRrc = Rrc(newRrc)
         builder.checkOriginal(checkCard)
         for (number in LTE_FIELDS + NRCA_FIELDS) check(checkCard.rows[number] == card.rows[number]) { "route field $number changed" }
-        val checkedKeys = orders.mapValues { (number, order) ->
-            val keys = checkCard.rows[number].orEmpty().map { order.key(it, checkCard.descriptors, checkCard.mappings) }
-            check(inOrder(keys)) { "EN-DC field $number is out of order" }
-            keys
+        for ((number, order) in orders) {
+            order.checkTable(number, checkCard.rows[number].orEmpty(), checkCard.descriptors, checkCard.mappings)
         }
         check(rrc.refs.indices.map { checkRrc.record(it) } == baseRecords) { "original EN-DC records changed" }
         protobufFields(rrcRaw).zip(protobufFields(newRrc)).forEach { (old, new) ->
@@ -1481,10 +1479,7 @@ object RfCardEndc {
             val table = checkCard.rows.getValue(plan.field)
             val row = plan.row!!
             val at = table.indexOf(row)
-            val keys = checkedKeys.getValue(plan.field)
-            var position = lowerBound(keys, keys[at])
-            while (position < keys.size && keys[position] == keys[at] && position != at) position++
-            check(position == at) { "EN-DC row of ${plan.target} would not be found by the modem's search" }
+            check(at >= 0) { "missing EN-DC row for ${plan.target}" }
             check(componentResources(checkCard.components(row)) == plan.resources) { "EN-DC route mismatch for ${plan.target}" }
             plan.finalRow = at
         }

@@ -112,7 +112,8 @@ class RfCardDonorTest {
         assertEquals(listOf("0850", "0851", "0852", "0552", "0550", "0551", "0682", "0680", "0681"), merged.result.summary!!.addedByDonor.keys.toList())
         // The merge goes in the ranked order, so the best single donor leads it.
         assertEquals(choice.ranked.filter { it.result.accepted }.map { it.card }, merged.result.summary!!.addedByDonor.keys.toList())
-        assertArrayEquals(Files.readAllBytes(root.resolve("expected/0542_0_res_merged.dat")), merged.result.efsRes!!)
+        val historical = Files.readAllBytes(root.resolve("expected/0542_0_res_merged.dat"))
+        assertOnlyRouteOrderChanged(RfCardZlib.decompress(historical, 5), merged.result.raw!!)
         // All 42 other cards as donors, alone and merged: no EN-DC step fails its own checks.
         (choice.ranked + merged).forEach { assertNoFailedEndc(it.result) }
     }
@@ -137,7 +138,13 @@ class RfCardDonorTest {
         assertEquals(132 to 767, summary.lteBefore to summary.lteAfter)
         assertEquals(64 to 434, summary.endc!!.endcBefore to summary.endc!!.endcAfter)
         assertEquals(emptyList<String>(), merged.missingTargets)
-        assertEquals(EVERY_COMBO_SHA256, sha256Hex(merged.efsRes!!))
+        val reference = RfCardGenerator.generate(
+            cards.getValue("0542"), choice.ranked.filter { it.result.accepted }.map { it.card to cards.getValue(it.card) },
+            null, ulCa = true, lowerMimo = true, endc = true, sortVariants = false,
+        )
+        assertEquals(EVERY_COMBO_SHA256, sha256Hex(reference.efsRes!!))
+        assertOnlyRouteOrderChanged(reference.raw!!, merged.raw!!)
+        assertTrue(RouteReplay.probe(merged.raw).none { it.missed.isNotEmpty() })
         // It holds more than the build of the twelve targets (184 LTE, 223 EN-DC; 186 / 238 before rows that give two bands one
         // receiver were left out, 2026-12-16).
         val twelve = RfCardInspect.contents(Files.readAllBytes(root.resolve("expected/0542_0_res_merged.dat")))
@@ -158,7 +165,9 @@ class RfCardDonorTest {
         val scan = Files.readAllBytes(root.resolve("rffe_scan.dat"))
         val choice = RfCardDonor.choose("0542", cards.getValue("0542"), cards, RfCardGenerator.ORIGINAL_TARGETS + RfCardGenerator.B28_TARGETS, scan, ulCa = true)
         assertEquals(listOf("0552", "0550", "0551"), choice.ranked.filter { it.result.accepted }.map { it.card })
-        assertEquals("f0011eb350d212a2da6243eb5000f794af5932a5e14b449f3504c094d2cccd12", sha256Hex(choice.best!!.result.efsRes!!))
+        val historical = Files.readAllBytes(root.resolve("expected/0542_0_res_b28ulca.dat"))
+        assertEquals("f0011eb350d212a2da6243eb5000f794af5932a5e14b449f3504c094d2cccd12", sha256Hex(historical))
+        assertOnlyRouteOrderChanged(RfCardZlib.decompress(historical, 5), choice.best!!.result.raw!!)
     }
 
     @Test

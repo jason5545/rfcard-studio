@@ -26,8 +26,11 @@ dependencies {
 // it is not set.
 tasks.withType<Test>().configureEach {
     systemProperty("RFCARD_FIXTURES", System.getenv("RFCARD_FIXTURES").orEmpty())
-    // CardSetVerifyTest (tools/verify-cards.sh) reads these; named here so a change of them runs the test again.
-    listOf("RFCARD_VERIFY", "RFCARD_VERIFY_BASES", "RFCARD_VERIFY_OUT", "RFCARD_VERIFY_MORE", "RFCARD_SORT_VARIANTS").forEach { name ->
+    // Changing the input folders or the replay scenario must invalidate the test task.
+    listOf(
+        "RFCARD_VERIFY", "RFCARD_VERIFY_BASES", "RFCARD_VERIFY_OUT", "RFCARD_VERIFY_MORE", "RFCARD_SORT_VARIANTS",
+        "RFCARD_REPLAY", "RFCARD_REPLAY_BASE", "RFCARD_REPLAY_RES", "RFCARD_LAYOUT",
+    ).forEach { name ->
         inputs.property(name, System.getenv(name).orEmpty())
     }
     // CardSetVerifyTest builds a whole firmware's cards on every core at once.

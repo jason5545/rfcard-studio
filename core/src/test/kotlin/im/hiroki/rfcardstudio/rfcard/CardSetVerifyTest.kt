@@ -50,6 +50,8 @@ private const val MERGED_NEW = "merged+new"
 private const val MERGED_SOME = "merged+some"
 
 class CardSetVerifyTest {
+    private val sortVariants = System.getenv("RFCARD_SORT_VARIANTS") != "0"
+
 
     /**
      * One build, kept small: 3,660 builds of big cards do not fit in memory with their bytes, so only the summary
@@ -101,6 +103,8 @@ class CardSetVerifyTest {
             .takeIf { it.isNotEmpty() }
             ?.let { "${it.size} rows break the receiver rules: ${it.take(3).joinToString("; ")}" }
             ?: nrcaProblem(baseRaw, result.raw!!)
+            ?: if (sortVariants) RouteReplay.probe(result.raw, matchRecords = false)
+                .firstOrNull { it.missed.isNotEmpty() }?.let { "unreachable route: $it" } else null
 
     private fun generate(
         base: ByteArray,
@@ -114,7 +118,7 @@ class CardSetVerifyTest {
             RfCardGenerator.DEFAULT_UL_CA, RfCardGenerator.DEFAULT_LOWER_MIMO, RfCardGenerator.DEFAULT_ENDC,
             nrca = RfCardGenerator.DEFAULT_NRCA, fiveGOnly = fiveGOnly, fiveGNewBandsOnly = fiveGNewBandsOnly,
             fiveGWholeBands = FiveGAddBack.wholeBands(fiveGWholeBands),
-            sortVariants = System.getenv("RFCARD_SORT_VARIANTS") == "1",
+            sortVariants = sortVariants,
         )
 
     /**

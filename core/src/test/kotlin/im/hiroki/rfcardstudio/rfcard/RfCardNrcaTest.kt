@@ -33,9 +33,12 @@ class RfCardNrcaTest {
 
     private fun base() = fixture("mbn/rf_config_0542_0_0.mbn")
 
-    private fun build(donors: List<String>, nrca: Boolean = true) = RfCardGenerator.generate(
-        base(), donors.map { it to fixture("mbn-all/rf_config_${it}_0_0.mbn") }, all, ulCa = true, lowerMimo = true, endc = true, nrca = nrca,
-    ).also {
+    private fun build(donors: List<String>, nrca: Boolean = true) = referenceBuild { sort ->
+        RfCardGenerator.generate(
+            base(), donors.map { it to fixture("mbn-all/rf_config_${it}_0_0.mbn") }, all, ulCa = true, lowerMimo = true, endc = true, nrca = nrca,
+            sortVariants = sort,
+        )
+    }.also {
         assertNoFailedEndc(it)
         assertNoFailedNrca(it)
     }

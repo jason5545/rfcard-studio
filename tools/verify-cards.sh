@@ -20,6 +20,7 @@
 # --more DIR adds, for each base, the merged build with DIR's cards (another firmware's) as EN-DC / NR-CA only cards, as
 # the app's "Cards from another phone" switch builds it; Python parity rebuilds those too. It may also be a file of
 # five_g_pack.py, such as the app's own app/src/main/assets/myron-5g.txt.
+# --parity none checks the production order. Python comparisons reproduce historical band-only order.
 # The report goes to core/build/cardset-verify/NAME/ (summary.txt, report.tsv).
 set -euo pipefail
 
@@ -76,7 +77,12 @@ fi
 
 out="$repo/core/build/cardset-verify/$name"
 rm -rf "$out"
-echo "checking $rf"
+if [ "$parity" = "none" ] || [ "$parity" = "0" ]; then
+  export RFCARD_SORT_VARIANTS="${RFCARD_SORT_VARIANTS:-1}"
+else
+  export RFCARD_SORT_VARIANTS="${RFCARD_SORT_VARIANTS:-0}"
+fi
+echo "checking $rf (RFCARD_SORT_VARIANTS=$RFCARD_SORT_VARIANTS)"
 status=0
 (cd "$repo" && RFCARD_VERIFY="$rf" RFCARD_VERIFY_BASES="$bases" RFCARD_VERIFY_OUT="$out" RFCARD_VERIFY_MORE="$more" \
   ./gradlew -q :core:test --tests '*CardSetVerifyTest*' --rerun) >/dev/null 2>&1 || status=$?

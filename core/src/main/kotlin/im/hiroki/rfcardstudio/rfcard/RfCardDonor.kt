@@ -84,7 +84,7 @@ object RfCardDonor {
         fiveGNewBandsOnly: Boolean = false,
         fiveGWholeBands: Set<Set<Pair<Int, Int>>> = emptySet(),
         fiveGHeldBands: Set<Set<Pair<Int, Int>>>? = null,
-        sortVariants: Boolean = false,
+        sortVariants: Boolean = true,
     ): Choice {
         var scanProblem: String? = null
         val phone = if (scan == null) {

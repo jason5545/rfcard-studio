@@ -1,10 +1,9 @@
 package im.hiroki.rfcardstudio.rfcard
 
 /**
- * Order inside one band tuple, inferred from 123 SM8750/SM8850 cards (PR #1). Compare a whole
+ * Order inside one band tuple, inferred from 133 SM8750/SM8850/SM8975 cards (PR #1). Compare a whole
  * column before the next one. Bandwidth only breaks ties introduced by combining different cards.
- * A firmware's original rows must stay in order. Use the old band key for a table that disagrees
- * or where the descriptor layout hasn't been checked. NR-CA has its own search.
+ * A firmware's original rows must stay in order. Use the old band key for a table that disagrees. NR-CA has its own search.
  */
 internal class RouteOrder(
     private val endc: Boolean,
@@ -17,14 +16,23 @@ internal class RouteOrder(
             if (endc) add(ds.count { RfDescriptor.tech(it) == RfCardEndc.NR_TECH })
             ds.mapTo(this, RfDescriptor::band)
             if (!endc) {
-                // Byte 10 is the UL class, also for UL CA components without the active TX path.
-                add(ds.count { it[10].toInt() != 0 })
-                ds.mapTo(this) { it[10].toInt() and 255 }
+                add(ds.count { RfDescriptor.ulClass(it) != 0 })
+                ds.mapTo(this, RfDescriptor::ulClass)
             }
             ds.mapTo(this, RfDescriptor::dlClass)
             ds.mapTo(this, RfDescriptor::rxLayers)
             ds.mapTo(this, RfDescriptor::dlBandwidth)
             ds.mapTo(this, RfDescriptor::ulBandwidth)
+        }
+    }
+
+    /** Verify every equal-key run, including original rows displaced by a later insertion. */
+    fun checkTable(number: Int, rows: List<List<Int>>, descriptors: List<ByteKey>, mappings: List<Pair<Int, Int>>) {
+        val keys = rows.map { key(it, descriptors, mappings) }
+        check(RfCardEndc.inOrder(keys)) { "route field $number is out of order" }
+        for (i in keys.indices) {
+            if (i > 0 && keys[i] == keys[i - 1]) continue
+            check(lowerBound(keys, keys[i]) == i) { "route field $number: search misses run at $i" }
         }
     }
 
@@ -36,7 +44,7 @@ internal class RouteOrder(
             endc: Boolean,
             sortVariants: Boolean,
         ): RouteOrder {
-            if (sortVariants && descriptors.firstOrNull()?.bytes?.size == RfDescriptor.LEGACY_SIZE) {
+            if (sortVariants && descriptors.firstOrNull()?.bytes?.size in RfDescriptor.SIZES) {
                 val order = RouteOrder(endc, true)
                 if (RfCardEndc.inOrder(rows.map { order.key(it, descriptors, mappings) })) return order
             }

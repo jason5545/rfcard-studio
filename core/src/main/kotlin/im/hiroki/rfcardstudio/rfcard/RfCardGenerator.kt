@@ -16,10 +16,9 @@ package im.hiroki.rfcardstudio.rfcard
  * but lacks is appended to 5.31. A sub-variant whose route does not match one donor row, or whose row the base card
  * cannot express (a path it has no counterpart for, mid/high-band paths it never routes together, or bands that
  * would share an LNA input in its cmn), is left out and listed; the rest is built. The base card's own records, descriptors, mappings and resources stay as they are
- * and in order; only appended to. New route rows are inserted where they sort ([rowBandKey]), not appended: the
- * modem finds a row with a lower-bound search over the table in that order, so a row out of order is never found and
- * the RF allocation for its combo fails (TRM then takes the modem down). The build checks the order and that the
- * search finds every row.
+ * and in order; only appended to. Insert new rows in stock order ([RouteOrder]). Out-of-order rows
+ * can be missed by a lower-bound search. The exact key used by the modem within a band tuple is
+ * unknown. The build checks that the inferred search can reach every run, including original rows.
  *
  * Several donors can be given: each adds the sub-variants the ones before it did not give. Every donor is translated
  * against the base card as shipped, never against what an earlier donor added, so a merged build holds nothing a
@@ -329,11 +328,12 @@ object RfCardGenerator {
         lowerMimo: Boolean = false,
         endc: Boolean = false,
         nrca: Boolean = false,
-    ): Result = generate(baseMbn, listOf("" to donorMbn), targets, ulCa, lowerMimo, endc, nrca = nrca)
+        sortVariants: Boolean = true,
+    ): Result = generate(baseMbn, listOf("" to donorMbn), targets, ulCa, lowerMimo, endc, nrca = nrca, sortVariants = sortVariants)
 
     /**
-     * [sortVariants] enables the Android route-order trial for LTE CA and EN-DC. The desktop app and the
-     * Python reference comparisons keep band order until the on-device trial is complete.
+     * Leave [sortVariants] enabled for all phone builds. False reproduces historical RES files for
+     * comparison with old reports and Python fixtures.
      *
      * [generate] from several [donors] (card id → MBN), the first one first: the later ones only add what is missing.
      * [fiveGOnly] (card id → MBN, or a RES out of a [FiveGPack]) add EN-DC and NR-CA combos only, after every donor, and
@@ -355,7 +355,7 @@ object RfCardGenerator {
         fiveGNewBandsOnly: Boolean = false,
         fiveGWholeBands: Set<Set<Pair<Int, Int>>> = emptySet(),
         fiveGHeldBands: Set<Set<Pair<Int, Int>>>? = null,
-        sortVariants: Boolean = false,
+        sortVariants: Boolean = true,
     ): Result {
         require(donors.isNotEmpty()) { "no donor card" }
         require(fiveGNewBandsOnly || fiveGWholeBands.isEmpty() && fiveGHeldBands == null) { "fiveGWholeBands and fiveGHeldBands go with fiveGNewBandsOnly" }
@@ -619,14 +619,9 @@ object RfCardGenerator {
         }
         for ((number, table) in checkRows) {
             val order = orders.getValue(number)
-            check(RfCardEndc.inOrder(table.map { order.key(it, checkTables.descriptors, checkTables.mappings) })) {
-                "route field $number is out of order"
-            }
+            order.checkTable(number, table, checkTables.descriptors, checkTables.mappings)
         }
         for ((m, match) in matches.withIndex()) {
-            check(reachable(checkRows.getValue(match.field), finalRowOf[m], checkTables.descriptors, checkTables.mappings)) {
-                "route row for ${match.target} would not be found by the modem's search"
-            }
             val row = checkRows.getValue(match.field)[finalRowOf[m]]
             check(resourceRow(row, checkTables.descriptors, checkTables.mappings, checkResources) == expectedOf[m]) {
                 "route mismatch for ${match.target}"

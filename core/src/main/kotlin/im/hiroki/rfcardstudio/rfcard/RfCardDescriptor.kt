@@ -67,6 +67,9 @@ object RfDescriptor {
 
     fun dlBandwidth(d: ByteArray): Int = u16le(d, if (isKi(d)) 6 else 8)
 
+    /** Includes UL-capable secondary carriers without the active TX flag. */
+    fun ulClass(d: ByteArray): Int = if (isKi(d)) b(d, 8) and 0x1F else b(d, 10)
+
     /** The DL bandwidth class (1 = A, 3 = C, 4 = D). */
     fun dlClass(d: ByteArray): Int = if (isKi(d)) b(d, 9) and 0x0F else b(d, 11)
 

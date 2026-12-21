@@ -29,8 +29,9 @@ class RfCardEndcTest {
     private val all = RfCardGenerator.ORIGINAL_TARGETS + RfCardGenerator.B28_TARGETS
 
     private fun build(donor: ByteArray, endc: Boolean = true) =
-        RfCardGenerator.generate(fixture("mbn/rf_config_0542_0_0.mbn"), donor, all, ulCa = true, lowerMimo = true, endc = endc)
-            .also(::assertNoFailedEndc)
+        referenceBuild { sort ->
+            RfCardGenerator.generate(fixture("mbn/rf_config_0542_0_0.mbn"), donor, all, ulCa = true, lowerMimo = true, endc = endc, sortVariants = sort)
+        }.also(::assertNoFailedEndc)
 
     private fun donor0550() = fixture("mbn/rf_config_0550_0_0.mbn")
     private fun donor0850() = fixture("mbn-all/rf_config_0850_0_0.mbn")
@@ -139,10 +140,13 @@ class RfCardEndcTest {
     /** The donors in the order [RfCardDonor] merges them on the OnePlus 13. */
     private val mergeOrder = listOf("0850", "0851", "0852", "0552", "0550", "0551", "0682", "0680", "0681")
 
-    private fun merged() = RfCardGenerator.generate(
-        fixture("mbn/rf_config_0542_0_0.mbn"), mergeOrder.map { it to fixture("mbn-all/rf_config_${it}_0_0.mbn") },
-        all, ulCa = true, lowerMimo = true, endc = true,
-    ).also(::assertNoFailedEndc)
+    private fun merged() = referenceBuild { sort ->
+        RfCardGenerator.generate(
+            fixture("mbn/rf_config_0542_0_0.mbn"), mergeOrder.map { it to fixture("mbn-all/rf_config_${it}_0_0.mbn") },
+            all, ulCa = true, lowerMimo = true, endc = true,
+            sortVariants = sort,
+        )
+    }.also(::assertNoFailedEndc)
 
     @Test
     fun allDonorsTogetherMatchPython() {
@@ -231,7 +235,9 @@ class RfCardEndcTest {
         assertEquals(169, same.size)
         assertTrue(listOf(32, 68, 133, 134).all { it in same })
         assertTrue(listOf(156, 157, 201, 202, 203, 204).none { it in same })
-        val result = RfCardGenerator.generate(ace6t("0355"), listOf("0351" to ace6t("0351")), null, ulCa = true, lowerMimo = true, endc = true, nrca = true)
+        val result = referenceBuild { sort ->
+            RfCardGenerator.generate(ace6t("0355"), listOf("0351" to ace6t("0351")), null, ulCa = true, lowerMimo = true, endc = true, nrca = true, sortVariants = sort)
+        }
         assertNoFailedEndc(result)
         assertTrue(result.rejections.toString(), result.accepted)
         assertEquals(76 to 169, result.summary!!.lteBefore to result.summary!!.lteAfter)
@@ -246,7 +252,9 @@ class RfCardEndcTest {
         // Card 0600 already routes B1 4Rx + n78 4Rx (row 12 of field 100) without a record for it; donor 0710 has the
         // record. A second row for the same descriptors would make the modem's match ambiguous, so the record takes
         // the base's row and the build goes through: 1620 → 1629 EN-DC.
-        val result = RfCardGenerator.generate(ace6t("0600"), ace6t("0710"), all, ulCa = true, lowerMimo = true, endc = true)
+        val result = referenceBuild { sort ->
+            RfCardGenerator.generate(ace6t("0600"), ace6t("0710"), all, ulCa = true, lowerMimo = true, endc = true, sortVariants = sort)
+        }
         assertNoFailedEndc(result)
         assertTrue(result.rejections.toString(), result.accepted)
         val endc = result.summary!!.endc!!

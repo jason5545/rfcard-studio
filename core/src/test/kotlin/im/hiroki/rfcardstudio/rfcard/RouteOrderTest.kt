@@ -43,4 +43,33 @@ class RouteOrderTest {
         checkOrder(ds, listOf(listOf(0, 5, 8191), listOf(1, 4, 8191), listOf(1, 5, 8191),
             listOf(2, 5, 8191), listOf(3, 5, 8191)), true)
     }
+
+    @Test
+    fun b41cLookupDependsOnTheRestOfTheTableUntilVariantsAreSorted() {
+        // Field 100 of 7fcc9b51 and a reconstruction of PR #1's PLL + path experiment.
+        // Both contain 41A/4, 41C/4, 41D/4, 41A/2 with n78. Only the padding changes.
+        val ds = listOf(descriptor(41, 4), descriptor(41, 4, 3, width = 400),
+            descriptor(41, 4, 4, width = 600), descriptor(41, 2), descriptor(78, 4, nr = true, width = 1000))
+        val mappings = ds.indices.map { it to 0 }
+        val rows = (0..3).map { listOf(it, 4, 8191) }
+        val order = RouteOrder.forTable(rows.take(1), ds, mappings, endc = true, sortVariants = true)
+        val keys = rows.map { order.key(it, ds, mappings) }
+        for ((size, first) in listOf(108 to 91, 84 to 69)) {
+            val table = List(first) { listOf(1, 40) } + keys + List(size - first - keys.size) { listOf(1, 42) }
+            assertEquals(if (size == 108) 92 else 73, lowerBound(table, keys[1]))
+            assertEquals(size == 84, first + 1 in RouteReplay.misses(table))
+            val bands = table.map { it.take(3) }
+            assertTrue(first + 1 !in RouteReplay.withinBands(bands, table))
+            val sorted = table.sortedWith(::compareBandKeys)
+            assertEquals(first + 2, lowerBound(sorted, keys[1]))
+            assertTrue(RouteReplay.misses(sorted).isEmpty())
+        }
+    }
+
+    @Test
+    fun kiCountsSecondaryUlClassWithoutUsingTheTechnologyBits() {
+        fun ki(ul: Int, layers: Int) = ByteKey(byteArrayOf(12, 0, layers.toByte(), 1, 0, 0, 0, 0, (64 + ul).toByte(), 1))
+        val ds = listOf(ki(1, 2), ki(0, 4), ki(1, 2))
+        checkOrder(ds, listOf(listOf(0, 1, 8191), listOf(0, 2, 8191)), false)
+    }
 }

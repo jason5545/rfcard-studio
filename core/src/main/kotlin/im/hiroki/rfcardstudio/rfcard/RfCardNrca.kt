@@ -70,9 +70,7 @@ object RfCardNrca {
     internal fun rowBandKey(row: List<Int>, descriptors: List<ByteKey>, mappings: List<Pair<Int, Int>>): List<Int> =
         row.dropLast(1).map { RfDescriptor.band(descriptors[mappings[it].first].bytes) }
 
-    private fun ulClass(d: ByteArray): Int = if (RfDescriptor.isKi(d)) d[8].toInt() and 0x1F else d[10].toInt() and 0xFF
-
-    private fun canCarryUl(d: ByteArray): Boolean = RfDescriptor.hasUl(d) || ulClass(d) != 0
+    private fun canCarryUl(d: ByteArray): Boolean = RfDescriptor.hasUl(d) || RfDescriptor.ulClass(d) != 0
 
     /** Whether route component [d] can carry band group [bg] (res_nrca.py bg_fits). */
     private fun bgFits(bg: ByteKey, d: ByteKey): Boolean {
