@@ -50,7 +50,7 @@ Counts are the phone's own card before → after, built by 1.4.12 from the firmw
 |---|---|---|---|---|---|---|
 | OnePlus 13 | SM8750 | Yes, runs normally | 0542 | 132 → 761 | 64 → 434 | 66 → 1679 |
 | OnePlus 15 | SM8850 | Yes on the international ROM; China ROM: n41 open | 0305 | 139 → 1196 | 76 → 588 | 113 → 1500 |
-| OnePlus 15R / Ace 6T | SM8850 | No | not known | | | |
+| OnePlus 15R / Ace 6T | SM8850 | No | 0355 (China) | 76 → 367 | 0 → 0 | 59 → 604 |
 | OnePlus 16 | SM8975 | No | 0601 | 157 → 435 | 82 → 585 | 133 → 599 |
 | POCO F8 Ultra / Redmi K90 Pro Max | SM8850 | No | 1315 (1.4.2) | 1378 → 2240 | 1771 → 2002 | 817 → 1411 |
 
@@ -95,7 +95,7 @@ On OxygenOS 17 (CPH2747_17.0.1.203) and another network, a second one's modem cr
 
 ### Others
 
-- **OnePlus 15R / Ace 6T (PLR110):** all 20 cards checked offline. Six (0350, 0355, 0700–0703) have no EN-DC combos of their own and get LTE CA only. Which card the China model loads is not known yet.
+- **OnePlus 15R / Ace 6T (PLR110):** all 20 cards checked offline. Six (0350, 0355, 0700–0703) have no EN-DC combos of their own: EN-DC stays as it was, only LTE CA and NR-CA are added. The China model loads 0355, one of these six, as a tester's Ace 6T reported.
 - **OnePlus 16 (PYB110):** supported from 1.1.1, all 10 cards checked offline. Its route descriptors have a new 10-byte layout, read on their own terms. Which card the China model loads is not known yet.
 - **POCO F8 Ultra / Redmi K90 Pro Max (myron):** supported from 1.4.1 with the phone's own cards, no files to add. Up to 1.4.0 the app did not find them (they are in a partition of their own) and could not add EN-DC to 1315 and 1316. All 34 cards checked offline (33 in the China firmware). Card 1322 on 1.4.2: 374 → 641 LTE CA, 155 → 385 EN-DC, 348 → 694 NR-CA. Which card a phone loads is not known yet. No B28 / n28 sub-band option: all its cards split those bands already.
 
