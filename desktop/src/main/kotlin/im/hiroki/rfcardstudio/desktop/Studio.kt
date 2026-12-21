@@ -33,9 +33,6 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.prefs.Preferences
 
 /** What is being done now; one thing at a time. */
@@ -84,7 +81,7 @@ data class Settings(
 /** What can go wrong, as the window names it. */
 enum class Problem {
     NO_PORT, NO_ADB, NO_PHONE, SEVERAL_PHONES, UNAUTHORIZED, NO_ROOT, NO_DIAG_TOOL, NO_ANSWER, REFUSED, NO_CARD, NO_FOLDER,
-    NO_CARD_FILES, CARD_FILE_MISSING, WRITE_UNDONE, WRITE_LEFT, OTHER,
+    NO_CARD_FILES, CARD_FILE_MISSING, WRITE_UNDONE, WRITE_LEFT, BACKUP_FAILED, BAD_BACKUP, PHONE_CHANGED, REMOVE_FAILED, OTHER,
 
     /** In factory test mode adb does not see the phone, so nothing can be asked of it from here. */
     FTM_NO_PHONE,
@@ -156,13 +153,14 @@ sealed interface Notice {
 
     /** The phone was sent out of factory test mode, restarting. */
     data object FtmLeft : Notice
-    enum class What { MODIFIED, STOCK, REMOVED }
+    enum class What { MODIFIED, STOCK, REMOVED, RESTORED }
 }
 
 data class UiState(
     val step: Step? = null,
     val settings: Settings = Settings(),
     val phone: Phone? = null,
+    val backups: List<OverrideBackup> = emptyList(),
     val choice: RfCardDonor.Choice? = null,
     val preview: Preview? = null,
     val notice: Notice? = null,
@@ -191,6 +189,7 @@ class Studio(
     private val diagPort: () -> Boolean = { UsbLink.ports().isNotEmpty() || SerialLink.likely().isNotEmpty() },
     private val settleMs: Long = 1_500,
 ) {
+    private val history = OverrideBackups(data)
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val current = MutableStateFlow(UiState(settings = saved(), build = store.get("firmware_ota", "")))
 
@@ -235,6 +234,8 @@ class Studio(
         val before = current.getAndUpdate {
             when {
                 it.step != null -> it
+                it.settings.copy(language = settings.language, options = settings.options) != settings ->
+                    it.copy(settings = settings, phone = null, choice = null, preview = null, backups = emptyList())
                 it.settings.options == settings.options -> it.copy(settings = settings)
                 else -> it.copy(settings = settings, choice = null, preview = null)
             }
@@ -283,7 +284,9 @@ class Studio(
         } catch (failure: Throwable) {
             null to errorOf(failure)
         }
-        current.update { it.copy(phone = Phone(card, scan, res, cmn, cards.first, cards.second)) }
+        val phone = Phone(card, scan, res, cmn, cards.first, cards.second)
+        val backups = history.list(phone)
+        current.update { it.copy(phone = phone, backups = backups) }
     }
 
     private fun cardOf(scan: ByteArray): String = try {
@@ -312,7 +315,7 @@ class Studio(
         val subBands = cmn != null && !cmn.contentEquals(stockCmn) && runCatching {
             RfCardSubband.twinsOf(RfCardZlib.decompress(cmn, 5)).isNotEmpty() && RfCardSubband.twinsOf(RfCardZlib.decompress(stockCmn, 5)).isEmpty()
         }.getOrDefault(false)
-        val inPlace = RfCardInspect.inPlace(res, cmn, stockRes, if (subBands) cmn!! else stockCmn)
+        val inPlace = RfCardInspect.inPlace(res, cmn, stockRes, if (subBands) cmn else stockCmn)
         return Cards(files, stockRes, stockCmn, RfCardInspect.contents(stockRes), inPlace, fits, subBands)
     }
 
@@ -391,48 +394,68 @@ class Studio(
         write(cards.stockRes, cards.stockCmn, Notice.What.STOCK)
     }
 
-    private fun write(res: ByteArray, cmn: ByteArray, what: Notice.What) {
+    /** Reopen the port and verify the state shown in the window before touching either file. */
+    private fun keep(efs: Efs, phone: Phone): File {
+        if (!phone.scan.contentEquals(efs.read(RfCardPhone.SCAN_PATH)) ||
+            !phone.res.contentEquals(efs.read(RfCardPhone.resPath(phone.card))) ||
+            !phone.cmn.contentEquals(efs.read(RfCardPhone.cmnPath(phone.card)))
+        ) throw StudioError(Problem.PHONE_CHANGED)
+        return try {
+            history.save(phone)
+        } catch (failure: Exception) {
+            throw StudioError(Problem.BACKUP_FAILED, failure.message.orEmpty(), failure)
+        }
+    }
+
+    fun backup() {
         val phone = current.value.phone ?: return
         val settings = current.value.settings
-        run(Step.WRITING) {
+        run(Step.SAVING) {
+            val folder = modem.use(connection(settings)) { keep(it, phone) }
+            val backups = history.list(phone)
+            current.update { it.copy(backups = backups, notice = Notice.Saved(folder.absolutePath)) }
+        }
+    }
+
+    fun restore(backup: OverrideBackup) = changeOverride(Notice.What.RESTORED) { phone ->
+        history.load(backup, phone)
+    }
+
+    fun remove() = changeOverride(Notice.What.REMOVED) { null to null }
+
+    private fun write(res: ByteArray, cmn: ByteArray, what: Notice.What) = changeOverride(what) { res to cmn }
+
+    private fun changeOverride(what: Notice.What, target: (Phone) -> Pair<ByteArray?, ByteArray?>) {
+        val phone = current.value.phone ?: return
+        val settings = current.value.settings
+        run(if (what == Notice.What.REMOVED) Step.REMOVING else Step.WRITING) {
+            val (res, cmn) = target(phone)
             val (synced, backup) = modem.use(connection(settings)) { efs ->
-                val backup = keep(efs, phone.card)
+                val backup = keep(efs, phone)
+                val files = RfCardOverride(efs.overrideFiles())
                 try {
-                    RfCardOverride(efs.overrideFiles()).write(phone.card, res, cmn)
+                    if (res == null && cmn == null) {
+                        files.remove(phone.card)
+                        if (efs.read(RfCardPhone.resPath(phone.card)) != null || efs.read(RfCardPhone.cmnPath(phone.card)) != null) {
+                            throw StudioError(Problem.REMOVE_FAILED)
+                        }
+                    } else {
+                        files.write(phone.card, checkNotNull(res), checkNotNull(cmn))
+                    }
                 } catch (failure: RfCardOverride.Failed) {
                     runCatching { efs.sync() }
-                    current.update { it.copy(restartDue = true) }
                     throw StudioError(
                         if (failure.leftovers.isEmpty()) Problem.WRITE_UNDONE else Problem.WRITE_LEFT,
                         failure.leftovers.joinToString().ifEmpty { failure.cause?.message.orEmpty() }, failure,
                     )
+                } finally {
+                    // A failed transfer may have left a partial pair. Do not offer another write against stale data.
+                    current.update { it.copy(restartDue = true, phone = null, choice = null, preview = null) }
                 }
-                efs.sync() to backup
+                efs.sync() to backup.absolutePath
             }
             finish(what, synced, backup)
         }
-    }
-
-    fun remove() {
-        val phone = current.value.phone ?: return
-        val settings = current.value.settings
-        run(Step.REMOVING) {
-            val (synced, backup) = modem.use(connection(settings)) { efs ->
-                val backup = keep(efs, phone.card)
-                RfCardOverride(efs.overrideFiles()).remove(phone.card)
-                efs.sync() to backup
-            }
-            finish(Notice.What.REMOVED, synced, backup)
-        }
-    }
-
-    /** Copies the pair in place to this computer before it is replaced or removed; the folder, or null when there was none. */
-    private fun keep(efs: Efs, card: String): String? {
-        val pair = listOf(RfCardPhone.resPath(card), RfCardPhone.cmnPath(card)).mapNotNull { path -> efs.read(path)?.let { path to it } }
-        if (pair.isEmpty()) return null
-        val folder = File(data, "replaced/$card-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())).apply { mkdirs() }
-        pair.forEach { (path, bytes) -> File(folder, path.substringAfterLast('/')).writeBytes(bytes) }
-        return folder.absolutePath
     }
 
     private fun finish(what: Notice.What, synced: Boolean, backup: String?) {

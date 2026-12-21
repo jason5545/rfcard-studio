@@ -85,6 +85,8 @@ internal class Actions(
     val writeModified: () -> Unit = {},
     val writeStock: () -> Unit = {},
     val remove: () -> Unit = {},
+    val backup: () -> Unit = {},
+    val restore: (OverrideBackup) -> Unit = {},
     val discard: () -> Unit = {},
     val export: () -> Unit = {},
     val chooseFolder: () -> Unit = {},
@@ -199,6 +201,54 @@ internal fun StudioScreen(state: UiState, actions: Actions, version: String, dar
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Left: the card, how the phone is reached, what is built, and what goes to the phone.
+
+@Composable
+private fun BackupHistory(state: UiState, actions: Actions, words: Words) {
+    val idle = state.step == null
+    var show by remember(state.phone) { mutableStateOf(false) }
+    var selected by remember(state.phone) { mutableStateOf<OverrideBackup?>(null) }
+    Quiet(words.backupNote)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(actions.backup, enabled = idle) { Text(words.backup) }
+        OutlinedButton({ show = true }, enabled = idle && state.backups.isNotEmpty()) {
+            Text(words.history(state.backups.size))
+        }
+    }
+    if (!show) return
+    val chosen = selected
+    AlertDialog(
+        onDismissRequest = { show = false; selected = null },
+        title = { Text(if (chosen == null) words.history(state.backups.size) else words.askRestore) },
+        text = {
+            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (chosen == null) {
+                    Quiet(words.verifyNote)
+                    for (entry in state.backups) {
+                        OutlinedButton({ selected = entry }, Modifier.fillMaxWidth(), enabled = entry.restorable) {
+                            Text(words.entry(entry))
+                        }
+                    }
+                } else {
+                    Text(words.entry(chosen))
+                    Quiet(chosen.folder.absolutePath)
+                    Text(if (chosen.kind == OverrideBackup.Kind.ABSENT) words.restoreNote else words.restorePair)
+                    if (chosen.kind == OverrideBackup.Kind.MODIFIED) Text(words.restoreWarning)
+                    Quiet(words.askEffect)
+                }
+            }
+        },
+        confirmButton = {
+            if (chosen != null) Button({ show = false; selected = null; actions.restore(chosen) }, enabled = idle) {
+                Text(words.confirmRestore)
+            }
+        },
+        dismissButton = {
+            TextButton({ if (chosen == null) show = false else selected = null }) {
+                Text(if (chosen == null) words.close else words.cancel)
+            }
+        },
+    )
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -342,6 +392,7 @@ private fun Side(state: UiState, actions: Actions, words: Words, modifier: Modif
 
             if (phone != null) {
                 Part(words.restoreTitle) {
+                    BackupHistory(state, actions, words)
                     Quiet(words.restoreNote)
                     OutlinedButton({ onAsk(Ask.REMOVE) }, Modifier.fillMaxWidth(), enabled = idle && (phone.res != null || phone.cmn != null)) { Text(words.remove) }
                     if (cards != null && cards.inPlace == RfCardInspect.InPlace.None) {

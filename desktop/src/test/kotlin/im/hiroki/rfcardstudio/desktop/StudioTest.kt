@@ -8,6 +8,7 @@ import im.hiroki.rfcardstudio.diag.FakeModem
 import im.hiroki.rfcardstudio.rfcard.RfCardDonor
 import im.hiroki.rfcardstudio.rfcard.RfCardInspect
 import im.hiroki.rfcardstudio.rfcard.RfCardMbn
+import im.hiroki.rfcardstudio.rfcard.RfCardRffe
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -94,7 +95,9 @@ class StudioTest {
             val written = state.notice as Notice.Done
             assertEquals(Notice.What.MODIFIED, written.what)
             assertTrue(written.synced)
-            assertNull("nothing was in place to keep", written.backup)
+            val clean = state.backups.single()
+            assertEquals(OverrideBackup.Kind.ABSENT, clean.kind)
+            assertEquals(clean.folder.absolutePath, written.backup)
             assertArrayEquals(expected, modem.files["/rfc/0542_0_res.dat"])
             assertArrayEquals(cards.stockCmn, modem.files["/rfc/0542_0_cmn.dat"])
             assertTrue(state.restartDue)
@@ -114,6 +117,27 @@ class StudioTest {
             assertArrayEquals(expected, File(kept, "0542_0_res.dat").readBytes())
             assertArrayEquals(cards.stockCmn, File(kept, "0542_0_cmn.dat").readBytes())
             assertEquals(RfCardInspect.InPlace.None, state.phone!!.cards!!.inPlace)
+
+            val modified = state.backups.first()
+            assertEquals(OverrideBackup.Kind.MODIFIED, modified.kind)
+            studio.restore(modified)
+            state = studio.settle()
+            assertEquals(Notice.What.RESTORED, (state.notice as Notice.Done).what)
+            assertArrayEquals(expected, modem.files["/rfc/0542_0_res.dat"])
+            assertArrayEquals(cards.stockCmn, modem.files["/rfc/0542_0_cmn.dat"])
+            studio.restore(clean)
+            state = studio.settle()
+            assertEquals(Notice.What.RESTORED, (state.notice as Notice.Done).what)
+            assertEquals(setOf("/rfc/rffe_scan/rffe_scan.dat"), modem.files.keys)
+            assertEquals(4, state.backups.size)
+            assertEquals(OverrideBackup.Kind.MODIFIED, state.backups.first().kind)
+
+            // Check again at restore time even if both files disappeared after the list was shown.
+            File(kept, "0542_0_res.dat").delete()
+            File(kept, "0542_0_cmn.dat").delete()
+            studio.restore(modified)
+            assertEquals(Problem.BAD_BACKUP, (studio.settle().notice as Notice.Failed).problem)
+            assertEquals(setOf("/rfc/rffe_scan/rffe_scan.dat"), modem.files.keys)
         } finally {
             store.removeNode()
             data.deleteRecursively()
@@ -136,13 +160,152 @@ class StudioTest {
             studio.check()
             var state = studio.settle()
             assertEquals("0542", state.phone!!.card)
-            assertNull(state.phone!!.cards)
-            assertEquals(Problem.NO_FOLDER, state.phone!!.cardsProblem!!.problem)
+            assertNull(state.phone.cards)
+            assertEquals(Problem.NO_FOLDER, state.phone.cardsProblem!!.problem)
             studio.remove()
             state = studio.settle()
             assertEquals(Notice.What.REMOVED, (state.notice as Notice.Done).what)
             assertEquals(setOf("/rfc/rffe_scan/rffe_scan.dat"), modem.files.keys)
             assertNull(state.phone!!.res)
+            assertEquals(OverrideBackup.Kind.UNVERIFIED, state.backups.single().kind)
+        } finally {
+            store.removeNode()
+            data.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun manualBackupChecksFilesAndConnectedPhoneBeforeRestore() {
+        val fixtures = fixtures()
+        val scan = File(fixtures, "rffe_scan.dat").readBytes()
+        val modem = FakeModem().apply { files["/rfc/rffe_scan/rffe_scan.dat"] = scan }
+        val data = Files.createTempDirectory("rfcard-studio-history").toFile()
+        val store = prefs()
+        try {
+            val studio = Studio(store, opener(modem), data)
+            studio.change(Settings(cardsFrom = CardsFrom.FOLDER, folder = File(fixtures, "mbn-all").path))
+            studio.check()
+            val phone = studio.settle().phone!!
+            val cards = phone.cards!!
+            modem.files["/rfc/0542_0_res.dat"] = cards.stockRes
+            modem.files["/rfc/0542_0_cmn.dat"] = cards.stockCmn
+            studio.writeStock()
+            assertEquals(Problem.PHONE_CHANGED, (studio.settle().notice as Notice.Failed).problem)
+            studio.check()
+            studio.settle()
+            studio.backup()
+            val state = studio.settle()
+            val backup = state.backups.single()
+            assertEquals(OverrideBackup.Kind.STOCK, backup.kind)
+            assertTrue(state.notice is Notice.Saved)
+            assertTrue(!modem.dirty && !state.restartDue)
+            assertTrue(Words(true).entry(backup).startsWith("0542  ·  "))
+            val savedScan = scan.copyOf().apply { this[lastIndex] = (last() + 1).toByte() }
+            modem.files["/rfc/rffe_scan/rffe_scan.dat"] = savedScan
+            studio.restore(backup)
+            assertEquals(Problem.PHONE_CHANGED, (studio.settle().notice as Notice.Failed).problem)
+            assertTrue(!modem.dirty)
+            val history = OverrideBackups(data)
+            assertTrue(!history.list(Phone("0542", savedScan, null, null, cards)).single().restorable)
+            assertTrue(history.list(Phone("0355", scan, null, null, cards)).isEmpty())
+            val other = Cards(cards.files, cards.stockRes + 1, cards.stockCmn, cards.stock, cards.inPlace, null)
+            assertTrue(!history.list(Phone("0542", scan, null, null, other)).single().restorable)
+            val legacy = File(data, "replaced/0542-20261220-121212").apply { mkdirs() }
+            File(legacy, "0542_0_res.dat").writeBytes(cards.stockRes)
+            File(legacy, "0542_0_cmn.dat").writeBytes(cards.stockCmn)
+            File(backup.folder, "0542_0_res.dat").appendBytes(byteArrayOf(1))
+            assertEquals(2, history.list(phone).count { !it.restorable })
+            studio.restore(backup)
+            assertEquals(Problem.BAD_BACKUP, (studio.settle().notice as Notice.Failed).problem)
+            assertTrue(!modem.dirty)
+        } finally {
+            store.removeNode()
+            data.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun ace6tCanReturnToNoOverrideWithoutFirmwareFiles() {
+        val folder = File(fixtures(), "mbn-ace6t")
+        assumeTrue(File(folder, "rf_config_0355_0_0.mbn").isFile)
+        // Simulate a matching board using the MBN's devices. This is not a scan from a real Ace 6T.
+        val mbn = File(folder, "rf_config_0355_0_0.mbn").readBytes()
+        val devices = RfCardRffe.parseCmn(RfCardRffe.cmnOf(mbn))
+        val scan = java.nio.ByteBuffer.allocate(28 + 44 * devices.size).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
+            putInt(8, 11).putInt(12, 355).putInt(16, devices.size)
+            position(28)
+            for (d in devices) {
+                listOf(d.type, 0L, 0L, d.bus, d.maker, d.product, d.revision, d.defaultUsid, 0L, d.assignedUsid, 0L)
+                    .forEach { putInt(it.toInt()) }
+            }
+        }.array()
+        val modem = FakeModem().apply { files["/rfc/rffe_scan/rffe_scan.dat"] = scan }
+        val data = Files.createTempDirectory("rfcard-studio-0355").toFile()
+        val store = prefs()
+        try {
+            val studio = Studio(store, opener(modem), data)
+            studio.change(Settings(cardsFrom = CardsFrom.FOLDER, folder = folder.path))
+            studio.check()
+            val state = studio.settle()
+            val phone = checkNotNull(state.phone) { (state.notice as Notice.Failed).detail }
+            val cards = phone.cards ?: throw checkNotNull(phone.cardsProblem)
+            assertEquals(RfCardInspect.Counts(76, 0, 59), cards.stock.counts)
+            assertTrue(cards.oneTransmitChain)
+            studio.writeStock()
+            val clean = studio.settle().backups.single()
+            assertEquals(OverrideBackup.Kind.ABSENT, clean.kind)
+            assertArrayEquals(cards.stockRes, modem.files["/rfc/0355_0_res.dat"])
+            studio.backup()
+            val original = studio.settle().backups.first()
+            assertEquals(OverrideBackup.Kind.STOCK, original.kind)
+            studio.build()
+            val preview = checkNotNull(studio.settle().preview)
+            assertTrue(preview.contents.counts.lte > 76)
+            assertEquals(0, preview.contents.counts.endc)
+            studio.writeModified()
+            assertEquals(Notice.What.MODIFIED, (studio.settle().notice as Notice.Done).what)
+            assertArrayEquals(preview.res, modem.files["/rfc/0355_0_res.dat"])
+            // A new session has no card files. Removal is still possible, writing a pair is not.
+            val offline = Studio(store, opener(modem), data)
+            offline.change(Settings(cardsFrom = CardsFrom.FOLDER))
+            offline.check()
+            val history = offline.settle().backups
+            assertEquals(listOf(clean), history.filter { it.restorable })
+            offline.restore(original)
+            assertEquals(Problem.BAD_BACKUP, (offline.settle().notice as Notice.Failed).problem)
+            offline.restore(clean)
+            assertEquals(Notice.What.RESTORED, (offline.settle().notice as Notice.Done).what)
+            assertEquals(setOf("/rfc/rffe_scan/rffe_scan.dat"), modem.files.keys)
+            studio.check()
+            studio.settle()
+            studio.restore(original)
+            assertEquals(Notice.What.RESTORED, (studio.settle().notice as Notice.Done).what)
+            assertArrayEquals(cards.stockRes, modem.files["/rfc/0355_0_res.dat"])
+            assertArrayEquals(cards.stockCmn, modem.files["/rfc/0355_0_cmn.dat"])
+        } finally {
+            store.removeNode()
+            data.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun backupFailureStopsBeforeWriting() {
+        val fixtures = fixtures()
+        val modem = FakeModem().apply {
+            files["/rfc/rffe_scan/rffe_scan.dat"] = File(fixtures, "rffe_scan.dat").readBytes()
+        }
+        val data = Files.createTempDirectory("rfcard-studio-blocked").toFile()
+        val store = prefs()
+        try {
+            File(data, "replaced").writeText("not a directory")
+            val studio = Studio(store, opener(modem), data)
+            studio.change(Settings(cardsFrom = CardsFrom.FOLDER, folder = File(fixtures, "mbn-all").path))
+            studio.check()
+            studio.settle()
+            studio.writeStock()
+            assertEquals(Problem.BACKUP_FAILED, (studio.settle().notice as Notice.Failed).problem)
+            assertTrue(!modem.dirty)
+            assertEquals(setOf("/rfc/rffe_scan/rffe_scan.dat"), modem.files.keys)
         } finally {
             store.removeNode()
             data.deleteRecursively()

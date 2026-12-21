@@ -160,6 +160,39 @@ internal class Words(val hant: Boolean, private val windows: Boolean = System.ge
         LeftOut.OTHER -> t("other reasons", "其他原因")
     }
 
+    val backup = t("Back up now", "立即備份")
+    val backupNote = t(
+        "Before each change, the computer saves the RF override or records its absence. Modem partitions are not backed up.",
+        "每次變更前，電腦都會備份 RF 覆寫檔。沒有覆寫檔也會記錄。備份不含數據機分割區。",
+    )
+    fun history(count: Int) = t("Backups ($count)", "備份紀錄（$count）")
+    val verifyNote = t(
+        "Use only backups from this phone. Older, incomplete or incompatible backups cannot be verified and are disabled.",
+        "只還原這支手機的備份。舊版備份、檔案不全或與目前的卡片不相符時，無法驗證，不能還原。",
+    )
+    fun entry(backup: OverrideBackup): String {
+        val name = backup.folder.name
+        val date = Regex("""^(\d+)-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2}).*""")
+            .replace(name, "$1  ·  $2/$3/$4  $5:$6:$7")
+        val kind = when (backup.kind) {
+            OverrideBackup.Kind.ABSENT -> t("No override", "沒有覆寫檔")
+            OverrideBackup.Kind.STOCK -> t("Original contents", "原廠內容")
+            OverrideBackup.Kind.MODIFIED -> t("Modified override", "修改過的覆寫檔")
+            OverrideBackup.Kind.UNVERIFIED -> t("Cannot verify", "無法驗證")
+        }
+        val totals = backup.counts?.let { "\nLTE CA ${it.lte}  ·  EN-DC ${it.endc}  ·  NR-CA ${it.nrca}" }.orEmpty()
+        return "$date\n$kind$totals"
+    }
+    val askRestore = t("Restore this backup?", "要還原這份備份嗎？")
+    val restoreWarning = t(
+        "Restore a modified pair only if it worked on this phone. Verification checks the files, not modem stability.",
+        "只還原這支手機用過且運作正常的修改版。檔案核對無法判斷數據機會不會當機。",
+    )
+    val restorePair = t(
+        "The current state will be saved first. Both files will be written and read back for comparison.",
+        "會先備份目前的狀態，再寫入兩個覆寫檔並讀回比對。",
+    )
+    val confirmRestore = t("Restore", "還原")
     val restoreTitle = t("Undo", "復原")
     val restoreNote = t("Removing the override brings the original back. The modem's own file is never touched.", "移除覆寫檔就會回到原廠狀態。數據機本身的檔案不會被更動。")
     val remove = t("Remove the override", "移除覆寫檔")
@@ -188,6 +221,7 @@ internal class Words(val hant: Boolean, private val windows: Boolean = System.ge
     fun done(what: Notice.What) = when (what) {
         Notice.What.MODIFIED -> t("New combos written", "已寫入新的組合")
         Notice.What.STOCK -> t("Original contents written", "已寫入原廠內容")
+        Notice.What.RESTORED -> t("RF override state restored", "已還原 RF 覆寫檔狀態")
         Notice.What.REMOVED -> t("Override removed", "已移除覆寫檔")
     }
     val doneRestartPhone = t("Restart the phone for it to take effect.", "請重新啟動手機，變更才會生效。")
@@ -195,7 +229,7 @@ internal class Words(val hant: Boolean, private val windows: Boolean = System.ge
         "The modem did not confirm that it saved the files. If the change is gone after a restart, write again.",
         "數據機沒有確認檔案已存妥。重新啟動後如果變更不見了，請再寫入一次。",
     )
-    fun doneKept(folder: String) = t("What was in place before is kept in $folder", "原本的覆寫檔已存到 $folder")
+    fun doneKept(folder: String) = t("Previous state saved to $folder", "變更前的狀態已存到 $folder")
     fun saved(folder: String) = t("Saved to $folder", "已儲存到 $folder")
 
     fun step(step: Step) = when (step) {
@@ -226,6 +260,10 @@ internal class Words(val hant: Boolean, private val windows: Boolean = System.ge
         Problem.CARD_FILE_MISSING -> t("The file of the RF card in use is missing", "找不到使用中 RF card 的檔案")
         Problem.WRITE_UNDONE -> t("Writing failed. The files were removed again.", "寫入失敗，已把寫到一半的檔案移除。")
         Problem.WRITE_LEFT -> t("Writing failed, and some files could not be removed", "寫入失敗，而且有檔案移除不掉")
+        Problem.PHONE_CHANGED -> t("The phone or its files changed. Read the phone again.", "手機或覆寫檔已變更，請重新讀取手機。")
+        Problem.BACKUP_FAILED -> t("Backup failed. Nothing was changed on the phone.", "備份失敗，未變更手機上的檔案。")
+        Problem.BAD_BACKUP -> t("Cannot verify this backup. Nothing was changed.", "無法驗證備份，未變更手機上的檔案。")
+        Problem.REMOVE_FAILED -> t("The override is still present. Read the phone again before restarting.", "覆寫檔尚未移除，請先重新讀取手機，暫時不要重新啟動。")
         Problem.OTHER -> t("Something went wrong", "發生錯誤")
         Problem.FTM_NO_PHONE -> t("adb does not see the phone in test mode", "adb 看不到測試模式裡的手機")
         Problem.FTM_NO_DIAG -> t("The DIAG port did not open", "DIAG 埠開不起來")

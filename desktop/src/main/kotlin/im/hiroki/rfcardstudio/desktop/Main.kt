@@ -27,6 +27,7 @@ fun main(args: Array<String>) {
             val actions = remember(studio) {
                 Actions(
                     change = studio::change, check = studio::check, build = studio::build, pick = studio::pick,
+                    backup = studio::backup, restore = studio::restore,
                     writeModified = studio::writeModified, writeStock = studio::writeStock, remove = studio::remove, discard = studio::discard,
                     export = { chooseFolder(window, null)?.let(studio::export) },
                     chooseFolder = {
