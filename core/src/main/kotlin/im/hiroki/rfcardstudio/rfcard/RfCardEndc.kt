@@ -443,6 +443,18 @@ object RfCardEndc {
     }
 
     /**
+     * Whether a card (its decompressed cmn [cmnRaw]) has one transmit chain: every transmit path goes through one
+     * envelope tracker output ([CmnPath.trackers]). It then cannot transmit on two bands at once, so it has no EN-DC and
+     * no UL CA across bands, and none can be built for it: two uplinks on one device crashed the OnePlus 13's modem
+     * (2026-12-17, rf_nr5g_scout_cfg.c:1287). Of the 127 stock cards of the OnePlus 13, 15, 15R and 16 whose trackers
+     * read, the 20 with one output have no EN-DC, the China Ace 6T's 0355 among them; 0351-0353, the same China bands,
+     * have a second tracker, its companion part and a power amplifier on RFFE bus 32. False when no tracker reads (the
+     * OnePlus 16's cmn) or the cmn does not read.
+     */
+    fun oneTransmitChain(cmnRaw: ByteArray): Boolean =
+        runCatching { cmnPaths(cmnRaw).values.flatMapTo(HashSet()) { it.trackers }.size == 1 }.getOrDefault(false)
+
+    /**
      * Translators kept across [add] calls on one base card (as shipped) and one cmn, by donor card: a donor's routes
      * translate the same in its single build and in the merged one. Each one is used by one call at a time.
      */

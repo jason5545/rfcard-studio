@@ -392,6 +392,13 @@ private fun Face(state: UiState, words: Words) {
         }
         Text(note, style = MaterialTheme.typography.bodyMedium, color = if (warn) accent else Board.onFaceQuiet)
         if (state.restartDue) Text(words.restartDue, style = MaterialTheme.typography.bodyMedium, color = Board.copper)
+        // What the card itself cannot do, whatever is in place.
+        if (phone != null && cards?.oneTransmitChain == true) {
+            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(words.oneTxTitle, style = MaterialTheme.typography.titleSmall, color = Color(0xFFFFA99D))
+                Text(words.oneTxText(phone.card), style = MaterialTheme.typography.bodyMedium, color = Board.onFaceQuiet)
+            }
+        }
     }
 }
 

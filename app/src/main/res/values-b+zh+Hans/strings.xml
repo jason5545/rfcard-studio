@@ -258,4 +258,6 @@
     <string name="add_back_baseline_crashed">即使不加入这些内置组合，基带仍然自行重启，所以原因不在这些组合，分批测试也查不出结果。App 已恢复为测试前的内容，这个内容没有经过验证。建议您先写入原厂内容，并把记录发给作者。</string>
     <string name="add_back_baseline_unseen">无法确认基准版本的状态，例如没有 SIM 卡完成注册，或两次重启注册到了不同的网络。App 没有进行分批测试，并已恢复为测试前的内容。请在信号稳定的地方再试一次。</string>
     <string name="add_back_send_ask">测试记录已保存为文件。如果您愿意，请把它发给作者，协助找出真正的原因。谢谢您。</string>
+    <string name="one_tx_title">这台手机只有一组发射器件</string>
+    <string name="one_tx_text">RF 卡 %1$s 只有一组发射器件，4G 和 5G 不能同时发射。所以原厂没有 EN-DC（5G NSA），也没有跨频段的上行 CA，App 也加不上：5G 只有 NSA 的地方，这台手机会停留在 4G。4G CA 和 5G SA 的组合照样会添加。</string>
 </resources>

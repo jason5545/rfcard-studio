@@ -200,6 +200,14 @@ class ResourcePick private constructor(val index: Int?, val values: List<Int>?) 
  * only next to a high band (B41), and the donor does the same next to B7. A build that took a B7 + B3 pairing on LNA
  * inputs alone picked 35, and FET's 28A-7A-3A with B28 as PCell crash-looped the modem (trm_rf_alloc.cpp:1696, bands
  * 0x8000044; 2026-12-15 21:44).
+ *
+ * [samePaths] are the donor's paths the base card has as they are ([RfCardSubband.samePaths]: the same number,
+ * direction, bands and device chain). The base card's own rows say nothing of such a path when it uses it in none of
+ * them, so the donor's rows speak for it: a path with no vote translates to itself, two of them that a donor row puts
+ * on two bands count as a pair the base routes together, and a donor resource made of them alone is one more
+ * candidate, as the donor has it. Where both cards route a path, the votes chose the same number on 91 of 91 of 0355's
+ * and 0351's (2026-12-21). The Ace 6T's 0355 has no LTE CA row for B1 on path 32, B3 on 68 or B41 on 133 and 134,
+ * which its sister card 0351 routes through the same devices. Not tried on a phone.
  */
 class ResourceTranslator(
     private val baseResources: List<List<Int>>,
@@ -212,6 +220,7 @@ class ResourceTranslator(
     donorRows: Map<Int, List<List<Int>>>,
     private val baseLna: Map<Int, Set<Pair<Int, Int>>>,
     private val baseTrackers: Map<Int, Set<Pair<Int, Int>>> = emptyMap(),
+    private val samePaths: Set<Int> = emptySet(),
 ) {
     /** (band, donor path) → base path → votes. */
     private val votes = HashMap<Pair<Int, Int>, HashMap<Int, Int>>()
@@ -252,6 +261,21 @@ class ResourceTranslator(
                         val counter = votes.getOrPut(band to slotPath(dv, k)) { HashMap() }
                         val path = slotPath(bv, k)
                         counter[path] = (counter[path] ?: 0) + 1
+                    }
+                }
+            }
+        }
+        if (samePaths.isNotEmpty()) {
+            for (table in donorRows.values) {
+                for (row in table) {
+                    val parts = row.dropLast(1).map { r ->
+                        val (a, b) = donorMappings[r]
+                        descriptorBand(donorDescriptors[a]) to resourcePaths(donorResources[b]).filter { it in samePaths }
+                    }
+                    for ((band, paths) in parts) for (p in paths) if (votes[band to p] == null) votes[band to p] = hashMapOf(p to 1)
+                    for (i in parts.indices) for (j in i + 1 until parts.size) {
+                        if (parts[i].first == parts[j].first) continue
+                        for (p in parts[i].second) for (q in parts[j].second) stockPairs.add(pairKey(p, q))
                     }
                 }
             }
@@ -325,6 +349,11 @@ class ResourceTranslator(
             // alone were why has not been tried on a phone.
             val inputs = RX_SLOTS.filter { slotUsed(values, it) }.flatMap { baseLna[slotPath(values, it)].orEmpty() }
             if (inputs.size == inputs.toSet().size) result.add(Option(-1, 0, ResourcePick.new(values), values))
+        }
+        // A donor resource made of paths the base has as they are, as the donor has it ([samePaths]).
+        if (slots.isNotEmpty() && slots.all { slotPath(dv, it) in samePaths } && result.none { it.values == dv }) {
+            val inputs = RX_SLOTS.filter { slotUsed(dv, it) }.flatMap { baseLna[slotPath(dv, it)].orEmpty() }
+            if (inputs.size == inputs.toSet().size) result.add(Option(-1, 0, ResourcePick.new(dv), dv))
         }
         return result to null
     }

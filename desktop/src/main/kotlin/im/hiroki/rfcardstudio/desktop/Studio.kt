@@ -13,6 +13,7 @@ import im.hiroki.rfcardstudio.diag.UsbLink
 import im.hiroki.rfcardstudio.diag.EfsOpener
 import im.hiroki.rfcardstudio.rfcard.FiveGPack
 import im.hiroki.rfcardstudio.rfcard.RfCardDonor
+import im.hiroki.rfcardstudio.rfcard.RfCardEndc
 import im.hiroki.rfcardstudio.rfcard.RfCardGenerator
 import im.hiroki.rfcardstudio.rfcard.RfCardInspect
 import im.hiroki.rfcardstudio.rfcard.RfCardMbn
@@ -104,7 +105,10 @@ class Cards(
      * with the calibration its KernelSU module serves. This program builds no such pair; it only reads one.
      */
     val subBands: Boolean = false,
-)
+) {
+    /** The card sends every transmit path through one envelope tracker output ([RfCardEndc.oneTransmitChain]). */
+    val oneTransmitChain: Boolean = RfCardEndc.oneTransmitChain(RfCardZlib.decompress(stockCmn, 5))
+}
 
 /** The card the modem uses and what its file system holds for it; [cards] null while the card files are not found. */
 class Phone(

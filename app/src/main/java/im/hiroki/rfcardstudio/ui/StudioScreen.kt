@@ -198,6 +198,7 @@ private fun Phone(state: UiState, phone: Phone, model: StudioViewModel) {
                     },
                 ),
                 warn, preview != null,
+                if (phone.oneTransmitChain) stringResource(R.string.one_tx_title) to stringResource(R.string.one_tx_text, phone.card) else null,
             )
         }
         if (state.choice != null && state.preview == null) item(key = "none") {

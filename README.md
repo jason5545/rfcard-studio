@@ -44,13 +44,13 @@ And, as threads on XDA have always opened:
 
 ## Phones
 
-Counts are the phone's own card before → after, built by 1.4.12 from the firmware named below, without the built-in 5G combos.
+Counts are the phone's own card before → after, built by 1.4.13 from the firmware named below, without the built-in 5G combos.
 
 | Phone | Chip | Written to a phone | Card | LTE CA | EN-DC | NR-CA |
 |---|---|---|---|---|---|---|
-| OnePlus 13 | SM8750 | Yes, runs normally | 0542 | 132 → 761 | 64 → 434 | 66 → 1679 |
+| OnePlus 13 | SM8750 | Yes, runs normally | 0542 | 132 → 767 | 64 → 434 | 66 → 1679 |
 | OnePlus 15 | SM8850 | Yes on the international ROM; China ROM: n41 open | 0305 | 139 → 1196 | 76 → 588 | 113 → 1500 |
-| OnePlus 15R / Ace 6T | SM8850 | No | 0355 (China) | 76 → 367 | 0 → 0 | 59 → 604 |
+| OnePlus 15R / Ace 6T | SM8850 | No | 0355 (China) | 76 → 429 | 0 → 0 | 59 → 604 |
 | OnePlus 16 | SM8975 | No | 0601 | 157 → 435 | 82 → 585 | 133 → 599 |
 | POCO F8 Ultra / Redmi K90 Pro Max | SM8850 | No | 1315 (1.4.2) | 1378 → 2240 | 1771 → 2002 | 817 → 1411 |
 
@@ -67,6 +67,7 @@ China hardware on the international ROM (CPH2653). Every version below was check
 - 1.4.2: up to 1.4.1 some EN-DC combos crashed the modem when the network set them up: two bands transmitted on one device, or n78 was given a receiver only the other phone has. 1.4.2 leaves those out: 509 → 434 EN-DC; with the other phone's cards 656 → 530 EN-DC and 2068 → 2036 NR-CA. Written on 12/17, no crash since.
 - 1.4.5: no transmit power class from another phone's cards that this phone's cards do not have: 2036 → 2025 NR-CA.
 - 1.4.9: a path number is read as the two bytes it is. 0542's own paths end at 220, but 26 of the 43 cards have paths above 255, and their combos had been translated by the low byte alone. Two bands of an LTE CA or NR-CA row no longer transmit through one device, as in EN-DC already: 783 → 761 LTE CA, 2025 → 1998 NR-CA with the built-in 5G combos. The build before held 62 such LTE rows, ten of them B1 + B3 + B8 with B3 and B8 on one device. The modem had crashed four times on 12/17 with those three bands (`trm_rf_alloc.cpp:1696`, bands 0x85); these rows were likely why, not confirmed.
+- 1.4.13: a path of another card that 0542 has as it is (the same number, bands and devices, setting for setting) is used as that card uses it, also where 0542's own rows never use it (below, the Ace 6T). 0541 then gives six B39 combos: 761 → 767 LTE CA.
 - 1.4.12: a new resource no longer names one LNA input twice (the OnePlus 15's B7, below). 0542's build is byte for byte that of 1.4.11. With an international card as the phone's own it is not: 0550 with 0680 as a source had B28 at four antennas on paths 119, 120, 119, 120, in 42 rows.
 
 ### OnePlus 15
@@ -92,10 +93,11 @@ On OxygenOS 17 (CPH2747_17.0.1.203) and another network, a second one's modem cr
 | 1.4.9 | 139 → 1307 | 76 → 588 | 113 → 1500 | 631 EN-DC, 1690 NR-CA |
 | 1.4.10 | | | | the same; the test starts from 591 EN-DC, 1500 NR-CA |
 | 1.4.12 | 139 → 1196 | 76 → 588 | 113 → 1500 | the same as 1.4.9 and 1.4.10 |
+| 1.4.13 | the same file as 1.4.12 | | | |
 
 ### Others
 
-- **OnePlus 15R / Ace 6T (PLR110):** all 20 cards checked offline. Six (0350, 0355, 0700–0703) have no EN-DC combos of their own: EN-DC stays as it was, only LTE CA and NR-CA are added. The China model loads 0355, one of these six, as a tester's Ace 6T reported. All six have one transmit chain: every transmit path of theirs goes through one envelope tracker output, where 0351–0353 (the same China bands, with EN-DC) also have a second tracker, its companion part and a power amplifier on RFFE bus 32. Of the 127 stock cards whose trackers can be read (OnePlus 13, 15, 15R and 16), the 20 with one transmit chain have no EN-DC, and none of 0355's 76 LTE CA records sends on two bands at once. EN-DC and UL CA across bands both need two transmissions at the same time, so the app adds neither: where a network has 5G as NSA only, the Ace 6T stays on 4G. What the app adds to 0355: LTE CA 76 → 367 (combos with B28 1 → 81, 37 of them with UL on B28) and NR-CA 59 → 604 (102 with n28); B28 / n28 are split from 0352 as on the other China models, 28B as a secondary carrier only. This is read from the cards; no Ace 6T has written a build yet.
+- **OnePlus 15R / Ace 6T (PLR110):** all 20 cards checked offline. Six (0350, 0355, 0700–0703) have no EN-DC combos of their own: EN-DC stays as it was, only LTE CA and NR-CA are added. The China model loads 0355, one of these six, as a tester's Ace 6T reported. All six have one transmit chain: every transmit path of theirs goes through one envelope tracker output, where 0351–0353 (the same China bands, with EN-DC) also have a second tracker, its companion part and a power amplifier on RFFE bus 32. Of the 127 stock cards whose trackers can be read (OnePlus 13, 15, 15R and 16), the 20 with one transmit chain have no EN-DC, and none of 0355's 76 LTE CA records sends on two bands at once. EN-DC and UL CA across bands both need two transmissions at the same time, so the app adds neither: where a network has 5G as NSA only, the Ace 6T stays on 4G. From 1.4.13 the app and the desktop program say so on the card when the phone's card has one transmit chain. What the app adds to 0355: LTE CA 76 → 429 (367 up to 1.4.12) and NR-CA 59 → 604 (102 with n28). 0355's cmn has paths it uses in no row of its own, with the devices 0351 routes them through (B1 on 32, B3 on 68, B41 on 133 and 134); from 1.4.13 such a path is used as 0351 uses it. Combos with B28 stay 1 → 81, 37 of them with UL on B28; B28 / n28 are split from 0352 as on the other China models, 28B as a secondary carrier only. This is read from the cards; no Ace 6T has written a build yet.
 - **OnePlus 16 (PYB110):** supported from 1.1.1, all 10 cards checked offline. Its route descriptors have a new 10-byte layout, read on their own terms. Which card the China model loads is not known yet.
 - **POCO F8 Ultra / Redmi K90 Pro Max (myron):** supported from 1.4.1 with the phone's own cards, no files to add. Up to 1.4.0 the app did not find them (they are in a partition of their own) and could not add EN-DC to 1315 and 1316. All 34 cards checked offline (33 in the China firmware). Card 1322 on 1.4.2: 374 → 641 LTE CA, 155 → 385 EN-DC, 348 → 694 NR-CA. Which card a phone loads is not known yet. No B28 / n28 sub-band option: all its cards split those bands already.
 

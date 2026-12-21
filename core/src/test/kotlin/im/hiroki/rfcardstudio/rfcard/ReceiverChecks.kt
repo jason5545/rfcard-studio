@@ -18,7 +18,13 @@ package im.hiroki.rfcardstudio.rfcard
  *   OnePlus 15 firmware's 0400 has its low bands at 4RX on three inputs (B28 on 35, 36, 254, 37), and a new n28
  *   resource on those paths with other receivers is that card's own doing;
  * - a path ([slotPath], both bytes) is not one the base card's own rows give that band in that direction: read by its low
- *   byte alone, the OnePlus 15's n41 came out transmitting on 60, B8's receive path, for 316 (2026-12-18).
+ *   byte alone, the OnePlus 15's n41 came out transmitting on 60, B8's receive path, for 316 (2026-12-18). A path the base's
+ *   cmn names for the band is let through too, in the direction its chain has (a transmit path's names an envelope
+ *   tracker, as every stock TX path of the Ace 6T's 0355 does and none of its RX paths): field 1.43 lists every band
+ *   entry the base's own paths of that band all carry ([RfCardSubband.pathBands]). The base card may leave such a path
+ *   out of its own rows: 0355 has B1 on 32, B3 on 68 and B41 on 133 and 134 in its cmn, with the devices its sister card
+ *   0351 routes them through, and in no row ([ResourceTranslator]'s samePaths, 2026-12-21). 60 is B8's alone, and a
+ *   receive path.
  *
  * Empty for a build that keeps them.
  */
@@ -55,6 +61,20 @@ internal fun receiverClashes(baseRaw: ByteArray, builtRaw: ByteArray, baseCmn: B
             }
         }
     }
+    // (technology, band) -> the cmn 1.43 entries every one of the base's own paths of the band has.
+    val pathBands = baseCmn?.let(RfCardSubband::pathBands).orEmpty()
+    val served = HashMap<Pair<Int, Int>, Set<Pair<Int, Int>>>()
+    for ((key, own) in ownPaths.entries.groupBy({ it.key.first to it.key.second }, { it.value })) {
+        val code = if (key.first == RfCardEndc.NR_TECH) RfCardSubband.NR else RfCardSubband.LTE
+        val all = own.flatten()
+        if (all.any { it !in pathBands }) continue
+        served[key] = all.map { p -> pathBands.getValue(p).filterTo(HashSet()) { it.first == code } }.reduce { a, b -> a.intersect(b).toHashSet() }
+    }
+    fun cmnServes(tech: Int, band: Int, isTx: Boolean, path: Int): Boolean {
+        val need = served[tech to band]
+        val have = pathBands[path]
+        return !need.isNullOrEmpty() && have != null && have.containsAll(need) && paths[path]?.trackers.orEmpty().isNotEmpty() == isTx
+    }
     val out = LinkedHashSet<String>()
     val built = RfCardEndc.Card(builtRaw)
     for ((number, table) in built.rows) {
@@ -68,7 +88,7 @@ internal fun receiverClashes(baseRaw: ByteArray, builtRaw: ByteArray, baseCmn: B
                     if (inputs.size != inputs.toSet().size) out.add("$number/$index: ${tag(c, v)} names an LNA input twice")
                 }
                 for (v in c.resources) for ((isTx, path) in slots(v)) {
-                    if (path !in ownPaths[Triple(c.tech, c.band, isTx)].orEmpty()) {
+                    if (path !in ownPaths[Triple(c.tech, c.band, isTx)].orEmpty() && !cmnServes(c.tech, c.band, isTx, path)) {
                         out.add("$number/$index: ${tag(c, v)} ${if (isTx) "TX" else "RX"} path $path is not one of the card's own for the band")
                     }
                 }

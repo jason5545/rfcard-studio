@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun CardFace(card: String, label: String, note: String, warn: Boolean, preview: Boolean) {
+internal fun CardFace(card: String, label: String, note: String, warn: Boolean, preview: Boolean, alert: Pair<String, String>? = null) {
     val accent = when {
         warn -> Color(0xFFFFA99D)
         preview -> Board.copper
@@ -52,6 +52,13 @@ internal fun CardFace(card: String, label: String, note: String, warn: Boolean, 
             Traces()
         }
         Text(note, style = MaterialTheme.typography.bodyMedium, color = if (warn) accent else Board.onFaceQuiet)
+        // What the card itself cannot do, whatever is in place ([Phone.oneTransmitChain]).
+        alert?.let { (title, text) ->
+            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = Color(0xFFFFA99D))
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = Board.onFaceQuiet)
+            }
+        }
     }
 }
 

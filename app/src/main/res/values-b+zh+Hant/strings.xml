@@ -258,4 +258,6 @@
     <string name="add_back_baseline_crashed">即使不加入這些內建組合，數據機仍然自行重新啟動，所以原因不在這些組合，分批測試也查不出結果。App 已還原成測試前的內容，這個內容沒有經過驗證。建議您先寫入原廠內容，並把紀錄傳給作者。</string>
     <string name="add_back_baseline_unseen">無法確認基準版本的狀態，例如沒有 SIM 卡完成註冊，或兩次重新啟動註冊到不同的網路。App 沒有進行分批測試，並已還原成測試前的內容。請在訊號穩定的地方再試一次。</string>
     <string name="add_back_send_ask">測試紀錄已存成檔案。如果您願意，請把它傳給作者，協助找出真正的原因。謝謝您。</string>
+    <string name="one_tx_title">這支手機只有一組發射元件</string>
+    <string name="one_tx_text">RF 卡 %1$s 只有一組發射元件，4G 和 5G 不能同時發射。所以原廠沒有 EN-DC（5G NSA），也沒有跨頻段的上行 CA，App 也加不上去：5G 只有 NSA 的地方，這支手機會停在 4G。4G CA 和 5G SA 的組合照樣會加。</string>
 </resources>

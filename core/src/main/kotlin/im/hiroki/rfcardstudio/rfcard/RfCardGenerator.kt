@@ -233,7 +233,7 @@ object RfCardGenerator {
      * One donor card as read, with its translator to the base card. Nothing in it depends on the other donors, so a
      * [DonorCache] can keep it for the next build of the same base.
      */
-    private class Donor(val card: String, val raw: ByteArray, ulCa: Boolean, targets: List<String>, base: BaseTables, every: Boolean) {
+    private class Donor(val card: String, val raw: ByteArray, ulCa: Boolean, targets: List<String>, base: BaseTables, every: Boolean, cmn: ByteArray?) {
         val index: RouteIndex = routeIndex(raw)
         val matches: List<TargetMatch> = matchTargets(raw, targets, index, ulCa, txVariants = every)
         val resources: List<List<Int>> = lteResources(raw)
@@ -241,7 +241,17 @@ object RfCardGenerator {
         val translator = ResourceTranslator(
             base.resources, index.descriptors, index.mappings, resources,
             base.tables.descriptors, base.tables.mappings, base.rows, index.rows, base.lna, base.trackers,
+            if (cmn == null) emptySet() else RfCardSubband.samePaths(base.cmn, cmn),
         )
+    }
+
+    /** A donor's cmn, or null for an MBN without one that reads: its routes are translated by the votes alone. */
+    private fun donorCmn(card: CardRes): ByteArray? = try {
+        cardCmn(card)
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: java.util.zip.DataFormatException) {
+        null
     }
 
     private class BaseTables(
@@ -250,6 +260,7 @@ object RfCardGenerator {
         val resources: List<List<Int>>,
         val lna: Map<Int, Set<Pair<Int, Int>>>,
         val trackers: Map<Int, Set<Pair<Int, Int>>>,
+        val cmn: ByteArray,
     )
 
     /**
@@ -359,13 +370,15 @@ object RfCardGenerator {
             baseRows = routeFields(base.raw)
             baseResources = lteResources(base.raw)
             baseLna = lnaPorts(cardCmn(base))
-            val shared = BaseTables(baseTables, baseRows, baseResources, baseLna, trackerPorts(cardCmn(base)))
-            val donorRaws = donors.map { (card, mbn) -> card to readCard(mbn).raw }
+            val baseCmn = cardCmn(base)
+            val shared = BaseTables(baseTables, baseRows, baseResources, baseLna, trackerPorts(baseCmn), baseCmn)
+            val donorRes = donors.map { (card, mbn) -> card to readCard(mbn) }
+            val donorRaws = donorRes.map { (card, res) -> card to res.raw }
             targets = wanted ?: donorRaws.flatMap { comboKeys(it.second) }.distinct()
             fiveGRaws = fiveGOnly.map { (card, bytes) -> card to if (RfCardMbn.isMbn(bytes)) readCard(bytes).raw else bytes }
-            donorCards = donorRaws.map { (card, raw) ->
-                if (cache == null || card.isEmpty()) Donor(card, raw, ulCa, targets, shared, wanted == null)
-                else cache.donors.getOrPut(card to wanted) { Donor(card, raw, ulCa, targets, shared, wanted == null) } as Donor
+            donorCards = donorRes.map { (card, res) ->
+                if (cache == null || card.isEmpty()) Donor(card, res.raw, ulCa, targets, shared, wanted == null, donorCmn(res))
+                else cache.donors.getOrPut(card to wanted) { Donor(card, res.raw, ulCa, targets, shared, wanted == null, donorCmn(res)) } as Donor
             }
         } catch (error: IllegalArgumentException) {
             return rejected(wanted.orEmpty(), listOf("card could not be read: ${error.message}"))

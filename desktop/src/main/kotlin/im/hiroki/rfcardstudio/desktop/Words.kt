@@ -100,6 +100,11 @@ internal class Words(val hant: Boolean, private val windows: Boolean = System.ge
     val inPlaceUnknown = t("An override is in place. Without the card files its contents cannot be told.", "手機上有覆寫檔。沒有卡片檔案，看不出它的內容。")
     val inPlaceUnknownNone = t("No override is in place.", "手機上沒有覆寫檔。")
     val restartDue = t("The modem has not read the change yet. Restart the phone.", "數據機還沒讀到這次的變更，請重新啟動手機。")
+    val oneTxTitle = t("This phone has one transmit chain", "這支手機只有一組發射元件")
+    fun oneTxText(card: String) = t(
+        "Card $card sends through one transmit chain, so it cannot transmit on 4G and 5G at once. Its own card has no EN-DC (5G NSA) and no uplink CA across bands, and the app cannot add them: where 5G is NSA only, this phone stays on 4G. LTE CA and 5G SA combos are added as usual.",
+        "RF 卡 $card 只有一組發射元件，4G 和 5G 不能同時發射。所以原廠沒有 EN-DC（5G NSA），也沒有跨頻段的上行 CA，App 也加不上去：5G 只有 NSA 的地方，這支手機會停在 4G。4G CA 和 5G SA 的組合照樣會加。",
+    )
 
     val options = t("Combo options", "組合選項")
     val optionEndc = "EN-DC"

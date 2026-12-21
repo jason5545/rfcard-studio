@@ -205,7 +205,40 @@ class RfCardEndcTest {
         assertEquals(0, endc.endcBefore)
         assertEquals(0, endc.endcAfter)
         assertEquals(mapOf("0351" to RfCardEndc.NO_ENDC), endc.skippedDonors)
-        assertEquals("176caaeda2ff446c0609a3f20f83ade67933b43b56727641216d2b722f2a276c", sha256Hex(result.efsRes!!))
+        // 176caaed… up to 2026-12-20; from 2026-12-21 a path of 0351 that 0350 has as it is translates to itself
+        // ([RfCardSubband.samePaths]), still 80 LTE CA.
+        assertEquals("83e04bc27f2b320630d5f8e7696ff0b9b1c2658860f9346fec2a02e3dd48674c", sha256Hex(result.efsRes!!))
+    }
+
+    @Test
+    fun theAce6tCardHasOneTransmitChain() {
+        // 0350 and 0355 send every transmit path through one envelope tracker output; 0351 and 0600 have two, as 0542 does.
+        fun one(card: ByteArray) = RfCardEndc.oneTransmitChain(cardCmn(readCard(card)))
+        assertTrue(one(ace6t("0355")) && one(ace6t("0350")))
+        assertTrue(!one(ace6t("0351")) && !one(ace6t("0600")))
+        assertTrue(!RfCardEndc.oneTransmitChain(cardCmn(readCard(Files.readAllBytes(fixtures().resolve("mbn-all/rf_config_0542_0_0.mbn"))))))
+    }
+
+    @Test
+    fun theAce6tCardTakesThePathsItsSisterCardRoutes() {
+        // The China Ace 6T loads 0355, which has no EN-DC and one transmit chain. 0351 is the same board with a second
+        // transmit chain (an envelope tracker, its companion part and a power amplifier on RFFE bus 32): 169 of its
+        // paths are 0355's as they are, the second chain's (n77 / n78 156 and 157, B1 / B3 / n1 / n3 201-204) are not.
+        // 0355 routes B1 on 32, B3 on 68 and B41 on 133 / 134 in no row of its own; 0351 does, through the same
+        // devices, and the build takes them: 76 → 169 LTE CA (112 before 2026-12-21), EN-DC stays 0. Expected hash:
+        // res_twca_routes.py --targets all --ul-ca --lower-mimo --endc --nrca (2026-12-21).
+        val same = RfCardSubband.samePaths(cardCmn(readCard(ace6t("0355"))), cardCmn(readCard(ace6t("0351"))))
+        assertEquals(169, same.size)
+        assertTrue(listOf(32, 68, 133, 134).all { it in same })
+        assertTrue(listOf(156, 157, 201, 202, 203, 204).none { it in same })
+        val result = RfCardGenerator.generate(ace6t("0355"), listOf("0351" to ace6t("0351")), null, ulCa = true, lowerMimo = true, endc = true, nrca = true)
+        assertNoFailedEndc(result)
+        assertTrue(result.rejections.toString(), result.accepted)
+        assertEquals(76 to 169, result.summary!!.lteBefore to result.summary!!.lteAfter)
+        assertEquals(0, result.summary!!.endc!!.endcAfter)
+        assertEquals("8fddf937d5feff0a93ebc3a281ada2b16aa78aa179d4ae223b301273d56e538a", sha256Hex(result.efsRes!!))
+        val base = readCard(ace6t("0355"))
+        assertEquals(emptyList<String>(), receiverClashes(base.raw, result.raw!!, cardCmn(base)))
     }
 
     @Test

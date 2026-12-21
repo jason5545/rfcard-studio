@@ -20,7 +20,7 @@ import java.util.Base64
 class RfCardDonorTest {
 
     private companion object {
-        const val EVERY_COMBO_SHA256 = "880cae77d9a01c1d681f2a03d1f2ef0e8b7aa2336836a5b70c12e0b468f03e3a"
+        const val EVERY_COMBO_SHA256 = "14c82b1b3b32cb7200535418857316dc7ca94511b99596854c0992180a972dc6"
     }
 
     @Test
@@ -133,7 +133,8 @@ class RfCardDonorTest {
         val merged = choice.merged!!.result
         val summary = merged.summary!!
         assertEquals("0850", choice.best!!.card)
-        assertEquals(132 to 761, summary.lteBefore to summary.lteAfter)
+        // 761 up to 2026-12-20; 0541 then gives the six B39 combos it routes through 0542's own devices ([RfCardSubband.samePaths]).
+        assertEquals(132 to 767, summary.lteBefore to summary.lteAfter)
         assertEquals(64 to 434, summary.endc!!.endcBefore to summary.endc!!.endcAfter)
         assertEquals(emptyList<String>(), merged.missingTargets)
         assertEquals(EVERY_COMBO_SHA256, sha256Hex(merged.efsRes!!))

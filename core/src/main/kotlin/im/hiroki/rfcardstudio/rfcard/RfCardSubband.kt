@@ -1113,6 +1113,51 @@ object RfCardSubband {
         Source(card, donor, cmn, donorRes, pathKeys(baseFields) { it }.count { it in donorPaths }, baseFields.paths.size)
     }
 
+    /**
+     * res_subband.py same_paths: the paths of the donor cmn [donorCmn] the base cmn [baseCmn] has as they are: the same
+     * path number, direction and bands, and the same device chain, element for element with the same settings (the
+     * donor's chain in the base's element numbers, [PortMap]). Such a path is the same RF path on both cards. On the Ace
+     * 6T's 0355 and its sister cards 0351-0353 (the same China bands, a second transmit chain more) 169-171 paths are;
+     * of 0351's other 36, 12 use the second chain's devices, 3 are not on 0355, 15 run through other devices or settings
+     * and 6 serve other bands there. Cards of other boards share two or three.
+     * Empty when either cmn does not read ([CmnFields]: SM8975 keeps its chains in other fields); a path whose chain
+     * does not read is not one of them. [ResourceTranslator] translates such paths to themselves.
+     */
+    fun samePaths(baseCmn: ByteArray, donorCmn: ByteArray): Set<Int> {
+        val base: CmnFields
+        val donor: CmnFields
+        val ports: PortMap
+        try {
+            base = CmnFields(baseCmn)
+            donor = CmnFields(donorCmn)
+            ports = PortMap(base, donor)
+        } catch (_: Exception) {
+            return emptySet()
+        }
+        val out = LinkedHashSet<Int>()
+        for (p in donor.paths) {
+            if (p !in base.index) continue
+            val same = try {
+                val chain = ports.raw(donor.chainRaw(p))
+                chain != null && chain.contentEquals(base.chainRaw(p)) && donor.kind(p) == base.kind(p) && keyBands(donor, p) == keyBands(base, p)
+            } catch (_: Exception) {
+                false
+            }
+            if (same) out += p
+        }
+        return out
+    }
+
+    /**
+     * Path -> the (technology, band) entries of cmn field 1.43, technology [LTE] or [NR], the band in the field's own
+     * numbering (B1 is LTE 0); empty when the cmn does not read as [CmnFields].
+     */
+    internal fun pathBands(cmnRaw: ByteArray): Map<Int, Set<Pair<Int, Int>>> = try {
+        CmnFields(cmnRaw).let { cmn -> cmn.paths.associateWith { path -> cmn.bands(path).mapTo(HashSet()) { it.tech to it.band } } }
+    } catch (_: Exception) {
+        emptyMap()
+    }
+
     /** Sub-band 0 path -> sub-band 1 path of the B28 / n28 paths a cmn splits; empty when it splits neither. */
     fun twinsOf(cmnRaw: ByteArray): Map<Int, Int> {
         val cmn = CmnFields(cmnRaw)

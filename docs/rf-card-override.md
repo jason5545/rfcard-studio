@@ -296,3 +296,58 @@ modem starts). Cell selection then passes over them; secondary carriers are not 
   Writing a pair with it on writes no list either.
 - Only the OnePlus 13 was measured. The other China models in `PhoneHardware` are treated alike, untested.
 - Not tested: idle reselection and a handover ordered by the network to a listed channel.
+
+## Paths the phone card has as the donor has them (1.4.13)
+
+A donor path is translated by votes from rows both cards route (above). A path the phone card has in its cmn but
+uses in none of its own rows gets no vote, and every row with it was left out, even where the donor is the same
+board. The China Ace 6T's 0355 is such a card: its cmn has B1 on path 32, B3 on 68 and B41 on 133 and 134, with the
+very devices its sister card 0351 routes them through, and no row of 0355 uses them.
+
+A donor path is now **the same path** when the phone card has the same path number with the same band entries (cmn
+1.43) and the same device chain, element for element with the same settings, once the donor's chain is written in
+the phone card's element numbers (`RfCardSubband.samePaths`, `res_subband.py same_paths`; the comparison the B28
+sub-band split already uses to pick its donor). For such paths, and only those:
+
+- a path with no vote translates to itself;
+- two of them that a donor row puts on two bands count as a pair the phone card routes together;
+- a donor resource made of them alone is one more candidate, as the donor has it (still refused when it names one
+  LNA input twice).
+
+Every other check stays as it was: no path, LNA input or receiver shared between bands, no two bands on one RX PLL,
+two uplinks not on one transmit device, mid/high-band pairs only as above. A path of the second transmit chain is
+never the same path on a card without it, since its chain names a device that card does not have.
+
+What it rests on, all read off the cards: where 0355 and 0351 both route a path, the votes chose the same number 91
+times of 91. Of 0351's 205 paths 169 are 0355's as they are; of the others 3 are not on 0355, 12 use the second
+chain's devices, 15 run through other devices or settings and 6 serve other bands there (159-162 also carry B43). Cards of other boards share two or three, so the rule changes little
+outside a family of cards. That the modem runs these rows on an Ace 6T has not been tried; whether the factory
+calibrated paths 0355 never routes is not known (on the OnePlus 13 a receive path with no calibration of its own
+borrowed another's and the modem ran, qcom-rfcard-efs-override findings.md).
+
+| | Before | After |
+|---|---|---|
+| 0355 (and 0350) from every donor | LTE CA 76 → 367 | 76 → 429 |
+| 0355 from 0351 alone | 76 → 112 | 76 → 169 |
+| 0542 (OnePlus 13) from every donor | 132 → 761 | 132 → 767: 0541 gives six B39 combos |
+| 0305 (China OnePlus 15) from every donor | 139 → 1196 | the same file |
+
+`tools/verify-cards.sh` on the OnePlus 13 (43 cards), 15 (61), 15R (20) and 16 (10): 175 of 6,070 builds changed, all
+on the first three, none fails, and the Python tools rebuild the 467 checked byte for byte. The OnePlus 16's cmn does
+not read as the sub-band code reads it (its chains are in other fields), so the rule is off there. The test check of
+the paths a row may use (`ReceiverChecks`) also lets through a path the phone card's cmn names for the band in the
+direction it is used (a transmit path's chain names an envelope tracker, as all 32 of 0355's own TX paths do and none
+of its 132 RX paths), besides the paths of its own rows.
+
+### Why the Ace 6T gets no EN-DC
+
+0350, 0355 and 0700-0703 have one transmit chain: every transmit path goes through one envelope tracker output. 0351-0353
+(the same China bands) also have a second tracker (0x217:0x33d), its companion part (0x217:0x33e) and a power
+amplifier (0x338:0x2e) on RFFE bus 32. Of the 127 stock cards of the OnePlus 13, 15, 15R and 16 whose trackers can be
+read, the 20 with one output have no EN-DC; of the 68,684 pairs of uplinks in stock EN-DC rows, 136 share an output,
+all on cards with two. EN-DC and UL CA across bands both transmit on two bands at once. Building them for 0355 would
+put both on its one device, the case that crashed the OnePlus 13's modem on 2026-12-17 (`rf_nr5g_scout_cfg.c:1287`),
+so the app builds neither; 0355's 76 stock LTE CA records have no UL across bands either. The modem picks the card by
+the RFFE devices it finds, so an Ace 6T that loads 0355 has no second chain (an inference; one tester's phone).
+From 1.4.13 the app and the desktop program say so on the card's face for any card with one transmit chain
+(`RfCardEndc.oneTransmitChain`).

@@ -24,6 +24,7 @@ import im.hiroki.rfcardstudio.rfcard.ChinaPhone
 import im.hiroki.rfcardstudio.rfcard.FiveGAddBack
 import im.hiroki.rfcardstudio.rfcard.FiveGPack
 import im.hiroki.rfcardstudio.rfcard.RfCardDonor
+import im.hiroki.rfcardstudio.rfcard.RfCardEndc
 import im.hiroki.rfcardstudio.rfcard.RfCardGenerator
 import im.hiroki.rfcardstudio.rfcard.RfCardInspect
 import im.hiroki.rfcardstudio.rfcard.RfCardLegacy
@@ -107,6 +108,11 @@ class Phone(
     /** Null where the phone has no OPLUS NV backups. */
     val subband: Subband? = null,
     val builtInPack: FiveGPack? = null,
+    /**
+     * The card sends every transmit path through one envelope tracker output ([RfCardEndc.oneTransmitChain]): no EN-DC
+     * and no UL CA across bands, on the card or from the app. The China Ace 6T's 0355 (2026-12-21).
+     */
+    val oneTransmitChain: Boolean = false,
 )
 
 /** A build picked to look at, not written yet. */
@@ -390,6 +396,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             card, scan, stockRes, stockCmn, RfCardInspect.contents(stockRes),
             RfCardInspect.inPlace(res, cmn, stockRes, knownCmn), res, cmn, ModemRestart.refusal() == null, subband,
             builtInPack = compatiblePack(cards.keys, stockRes),
+            oneTransmitChain = RfCardEndc.oneTransmitChain(RfCardZlib.decompress(stockCmn, 5)),
         )
         // The switch follows the phone: on while the cmn in place carries the sub-bands, off while they cannot be had.
         val subBands = when {

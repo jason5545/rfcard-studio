@@ -260,4 +260,6 @@
     <string name="add_back_baseline_crashed">The modem restarted by itself even without these built-in combos, so they are not the cause and testing them in batches would tell nothing. The app has put back what was there before the test, which has not been verified. Writing the stock content first and sending the record to the author is recommended.</string>
     <string name="add_back_baseline_unseen">The baseline could not be confirmed, for example because no SIM registered, or it registered on different networks in two restarts. No batch was tested, and the app has put back what was there before the test. Please try again where the signal is steady.</string>
     <string name="add_back_send_ask">The record has been saved to a file. If you are willing, please send it to the author to help find the real cause. Thank you.</string>
+    <string name="one_tx_title">This phone has one transmit chain</string>
+    <string name="one_tx_text">Card %1$s sends through one transmit chain, so it cannot transmit on 4G and 5G at once. Its own card has no EN-DC (5G NSA) and no uplink CA across bands, and the app cannot add them: where 5G is NSA only, this phone stays on 4G. LTE CA and 5G SA combos are added as usual.</string>
 </resources>
