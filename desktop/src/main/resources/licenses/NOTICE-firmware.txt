@@ -1,0 +1,15 @@
+The desktop program fetches the RF card files of a phone's firmware (im.hiroki.rfcardstudio.firmware) with:
+
+oplus-ota (https://github.com/fishing-agents/oplus-ota), Apache License 2.0
+Copyright 2026 Reza Jelveh
+The OTA query protocol (endpoints, public keys, request layout) follows
+OTA Pulse by RemuruSama, Apache-2.0: https://github.com/RemuruSama/OTA-Pulse
+im.hiroki.rfcardstudio.firmware.OtaServer is a Kotlin port of its protocol.py, config.py and servers.json.
+
+Apache Commons Compress, Commons IO, Commons Lang, Commons Codec, Apache License 2.0
+Copyright 2002-2025 The Apache Software Foundation
+This product includes software developed at The Apache Software Foundation (https://www.apache.org/).
+
+XZ for Java (https://tukaani.org/xz/java.html), 0BSD
+
+The Apache License 2.0 is in Apache-2.0.txt beside this file.

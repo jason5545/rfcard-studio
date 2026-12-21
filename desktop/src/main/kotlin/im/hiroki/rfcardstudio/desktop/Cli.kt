@@ -6,6 +6,7 @@ import im.hiroki.rfcardstudio.diag.Efs
 import im.hiroki.rfcardstudio.diag.SerialLink
 import im.hiroki.rfcardstudio.diag.UsbLink
 import im.hiroki.rfcardstudio.diag.withEfs
+import im.hiroki.rfcardstudio.firmware.FirmwareCards
 import im.hiroki.rfcardstudio.rfcard.RfCardPhone
 import im.hiroki.rfcardstudio.rfcard.RfCardRffe
 import java.io.File
@@ -20,6 +21,7 @@ import kotlin.system.exitProcess
  *     ls PATH | stat PATH | get PATH FILE
  *     probe [BYTES]              writes a file under /rfc/ (1500 bytes unless told), reads it back, and removes it again
  *     cards FOLDER               with --adb: copies the phone's RF card files to FOLDER
+ *     firmware [OTA [ANDROID]]   fetches the RF card files of a build (the adb phone's, without root) from OPLUS's server
  *
  * Before the command: `--port auto|VID:PID[:IF]|COMn|/dev/ttyUSBn|tcp:HOST:PORT` (default auto), or `--adb [SERIAL]`
  * for a rooted phone.
@@ -78,8 +80,31 @@ internal object Cli {
                     println("${files.size} card files in $folder")
                     0
                 }
+                "firmware" -> {
+                    // The build given, or the adb phone's (no root needed); the cards go to the app's cache.
+                    val ota = rest.removeFirstOrNull() ?: Adb(Adb.find() ?: return fail("adb was not found")).let { adb ->
+                        adb.phone()
+                        adb.prop("ro.build.version.ota").ifEmpty { return fail("the phone gives no ro.build.version.ota") }
+                    }
+                    val android = rest.removeFirstOrNull()?.toIntOrNull() ?: 16
+                    val ask = FirmwareCards.of(ota)
+                    println("$ota: ${ask.product} on the ${ask.server} server (${ask.nv}), asked as ${ask.base}")
+                    var last = -1L
+                    val folder = FirmwareCards.fetch(ota, android, Studio.firmwareCache()) { stage, fetched ->
+                        if (stage != FirmwareCards.Stage.READING || fetched - last >= 4 shl 20) {
+                            println("$stage ${fetched / 1024} KiB")
+                            last = fetched
+                        }
+                    }
+                    val files = folder.listFiles().orEmpty().filter { RfCardPhone.cardOf(it.name) != null }.sortedBy { it.name }
+                    files.forEach { println("${it.name} ${it.length()} ${sha256(it.readBytes())}") }
+                    println("${files.size} card files in $folder")
+                    0
+                }
                 else -> usage()
             }
+        } catch (failure: FirmwareCards.NotLatest) {
+            fail("the phone runs ${failure.phone}; the server offers ${failure.latest} only")
         } catch (failure: Exception) {
             fail(failure.message ?: failure.javaClass.simpleName)
         }
@@ -115,12 +140,12 @@ internal object Cli {
 
     /** No card file is larger than this; a probe has no reason to be. */
     private const val PROBE_MOST = 1 shl 20
-    private val COMMANDS = setOf("ports", "scan", "ls", "stat", "get", "probe", "cards")
+    private val COMMANDS = setOf("ports", "scan", "ls", "stat", "get", "probe", "cards", "firmware")
 
     private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private fun usage(): Int {
-        System.err.println("usage: [--port SELECTOR | --adb [SERIAL]] ports | scan | ls PATH | stat PATH | get PATH FILE | probe [BYTES] | cards FOLDER")
+        System.err.println("usage: [--port SELECTOR | --adb [SERIAL]] ports | scan | ls PATH | stat PATH | get PATH FILE | probe [BYTES] | cards FOLDER | firmware [OTA_VERSION [ANDROID]]")
         return 2
     }
 

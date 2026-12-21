@@ -63,7 +63,7 @@ class StudioTest {
         val store = prefs()
         try {
             val studio = Studio(store, opener(modem), data)
-            studio.change(Settings(folder = File(fixtures, "mbn-all").path))
+            studio.change(Settings(cardsFrom = CardsFrom.FOLDER, folder = File(fixtures, "mbn-all").path))
             studio.check()
             var state = studio.settle()
             assertNull(state.notice)
@@ -130,7 +130,7 @@ class StudioTest {
             files["/rfc/0542_0_cmn.dat"] = byteArrayOf(7, 3)
         }
         val data = Files.createTempDirectory("rfcard-studio-test").toFile()
-        val store = prefs()
+        val store = prefs().apply { put("cards_from", CardsFrom.FOLDER.name) }
         try {
             val studio = Studio(store, opener(modem), data)
             studio.check()

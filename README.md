@@ -205,10 +205,15 @@ source cards are merged. The generator is a Kotlin port of
 
 - **DIAG port, no root.** The phone shows its DIAG interface by itself and the program claims it over USB. A phone
   shows it in factory test mode (`adb reboot ftm`, where the firmware still allows it) or with a USB setting that
-  includes `diag`. The RF card files then come from a folder: the unpacked modem image of the firmware the phone
-  runs (`image/modem_pr/mcfg/configs/mcfg_ddr/rf/`; the folder is searched, so the image's top folder will do).
-  «Enter factory test mode…» does the first for you: it looks for a phone with adb, restarts it with `adb reboot ftm`
-  and asks what the phone shows. A dark screen with a line of Simplified Chinese is the test mode: the program then
+  includes `diag`. The phone's card files cannot be read this way, so they come from elsewhere. By default they are
+  downloaded for the phone's firmware: adb tells which build the phone runs (USB debugging on, no root needed), only
+  the card files of the modem partition are fetched from OPLUS's update server, and they are kept on the computer for
+  the next time. The server offers the latest build only: a phone on another one is told so, and no other build's
+  cards are used. Or they come from a folder: the unpacked modem image of the firmware the phone runs
+  (`image/modem_pr/mcfg/configs/mcfg_ddr/rf/`; the folder is searched, so the image's top folder will do).
+  «Enter factory test mode…» does the first for you: it looks for a phone with adb (and, with the cards downloaded,
+  fetches them first: in test mode adb may not see the phone), restarts it with `adb reboot ftm` and asks what the
+  phone shows. A dark screen with a line of Simplified Chinese is the test mode: the program then
   has the phone put its DIAG interface on USB and reads it, and «Leave test mode» restarts it when you are done. A
   phone that comes up as always has firmware that no longer does this, and needs root (the Android app, or the adb
   way here).
@@ -230,6 +235,7 @@ before it runs the installer («More info», then «Run anyway»). From the sour
 ./gradlew :desktop:run                      # the window; needs JDK 25
 ./gradlew :desktop:run --args="ports"       # what is plugged in: DIAG interfaces, serial ports, adb's phones
 ./gradlew :desktop:run --args="scan"        # the RF card in use, over the DIAG port; --adb before it for a rooted phone
+./gradlew :desktop:run --args="firmware"    # the card files of the adb phone's build, downloaded; or name a build: firmware PLR110_11.A.65_0650_202608071634
 ./gradlew :desktop:packageDmg -PbundleAdb   # or packageMsi, packageDeb: a package for the system it runs on, with adb inside
 ```
 
@@ -253,6 +259,7 @@ What was tried (2026-12-18, macOS, OnePlus 13 CPH2653 on 16.0.10.600, RF card 05
 | Writing | A probe file under `/rfc/` written, read back, synced and removed again: 1,500 bytes both ways, and 60,000 bytes (more than a card file) through adb. The window has not written a card's pair to a phone yet |
 | The window | Read this phone through adb: card 0542, 43 cards, and the pair the Android app wrote (783 LTE CA, 530 EN-DC, 2,035 NR-CA) |
 | Without root | Not shown: the DIAG interface was switched on with root for the test (below) |
+| Downloaded cards (1.4.13) | OnePlus 13 (CPH2653_11.F.94_2940_202609141259) from the global server, some 7 MB: its 43 cards are the phone's own byte for byte. China Ace 6T (PLR110_11.A.65_0650_202608071634) from the China server, some 18 MB: its 20 cards are those of the whole firmware unpacked |
 | Windows, Linux | No phone was tried there. The Desktop workflow builds the package on Windows, macOS and Linux and starts what it built: the program lists the USB interfaces and serial ports, asks adb for its phones and runs the adb that came with it |
 | Serial ports | Not tried |
 
@@ -274,4 +281,7 @@ cd helper && cc -I test/host -DNO_LIBDIAG -o /tmp/helper_test test/helper_test.c
 [GNU General Public License v3.0](LICENSE). This began as a fork of [Efira](https://github.com/reyzzxx/efira) by
 reyzzxx, a mobile network monitor; the part that talks to the modem comes from there. The fork with all of Efira is at
 the tag [`full-efira-fork`](../../tree/full-efira-fork). Band numbers are set in
-[Barlow Condensed](https://github.com/jpt/barlow) (SIL Open Font License).
+[Barlow Condensed](https://github.com/jpt/barlow) (SIL Open Font License). The desktop program asks OPLUS's update server for a firmware the way
+[oplus-ota](https://github.com/fishing-agents/oplus-ota) by Reza Jelveh does (Apache-2.0; its protocol follows
+[OTA Pulse](https://github.com/RemuruSama/OTA-Pulse) by RemuruSama), and unpacks with Apache Commons Compress
+(Apache-2.0) and XZ for Java (0BSD).

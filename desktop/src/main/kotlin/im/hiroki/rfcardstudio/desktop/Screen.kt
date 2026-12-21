@@ -231,7 +231,11 @@ private fun Side(state: UiState, actions: Actions, words: Words, modifier: Modif
                     Text(
                         listOf(
                             if (settings.way == Way.USB) words.wayUsb + (settings.port.takeIf { it.isNotBlank() && it != "auto" }?.let { " $it" } ?: "") else words.wayAdb,
-                            if (settings.cardsSource == CardsFrom.PHONE) words.fromPhone else settings.folder.substringAfterLast('/').substringAfterLast('\\'),
+                            when (settings.cardsSource) {
+                                CardsFrom.PHONE -> words.fromPhone
+                                CardsFrom.FIRMWARE -> words.fromFirmware
+                                CardsFrom.FOLDER -> settings.folder.substringAfterLast('/').substringAfterLast('\\')
+                            },
                         ).joinToString("  ·  "),
                         Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -261,9 +265,11 @@ private fun Side(state: UiState, actions: Actions, words: Words, modifier: Modif
                     Column(Modifier.selectableGroup()) {
                         if (settings.way == Way.ADB) {
                             Choice(settings.cardsFrom == CardsFrom.PHONE, words.fromPhone, null, idle) { actions.change(settings.copy(cardsFrom = CardsFrom.PHONE)) }
-                            Choice(settings.cardsFrom == CardsFrom.FOLDER, words.fromFolder, null, idle) { actions.change(settings.copy(cardsFrom = CardsFrom.FOLDER)) }
                         }
+                        Choice(settings.cardsSource == CardsFrom.FIRMWARE, words.fromFirmware, words.fromFirmwareNote, idle) { actions.change(settings.copy(cardsFrom = CardsFrom.FIRMWARE)) }
+                        Choice(settings.cardsSource == CardsFrom.FOLDER, words.fromFolder, null, idle) { actions.change(settings.copy(cardsFrom = CardsFrom.FOLDER)) }
                     }
+                    if (settings.cardsSource == CardsFrom.FIRMWARE && state.build.isNotEmpty()) Quiet(words.lastBuild(state.build))
                     if (settings.cardsSource == CardsFrom.FOLDER) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
@@ -523,7 +529,10 @@ private fun Main(state: UiState, actions: Actions, words: Words, modifier: Modif
     Column(modifier) {
         state.step?.let { step ->
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                Text(words.step(step), Modifier.padding(horizontal = 22.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    words.step(step) + if (step == Step.FETCHING && state.fetched > 0) "  %.1f MB".format(state.fetched / 1048576.0) else "",
+                    Modifier.padding(horizontal = 22.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium,
+                )
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }

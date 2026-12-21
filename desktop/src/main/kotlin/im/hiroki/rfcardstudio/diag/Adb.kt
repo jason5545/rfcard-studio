@@ -133,6 +133,9 @@ open class Adb(private val program: String, private val serial: String? = null, 
         return false
     }
 
+    /** A system property of the phone, as the shell user (no root); "" when it has none. */
+    fun prop(name: String): String = run("shell", "getprop", name, timeoutMs = 10_000).out.trim()
+
     /** Runs [script] in a root shell on the phone and gives what it printed. */
     fun root(script: String, timeoutMs: Long = 30_000): Output =
         run("shell", "su", "-c", "sh", input = script + "\n", timeoutMs = timeoutMs)

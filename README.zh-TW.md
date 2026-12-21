@@ -140,7 +140,7 @@ App 有繁體中文、简体中文、日本語和 English，沒有要求任何�
 
 `desktop/` 是同一個產生器，改成從電腦經傳輸線操作數據機。連線方式有兩種：
 
-- **DIAG 埠（免 root）。** 手機自己開出 DIAG 介面時，程式直接從 USB 接上去。手機在工程測試模式（韌體還允許的話，用 `adb reboot ftm`），或 USB 設定含 `diag` 時，才會有這個介面。這種連法要另外準備 RF card 檔案：手機目前韌體的 modem 映像檔解開後的資料夾（卡片在 `image/modem_pr/mcfg/configs/mcfg_ddr/rf/`，程式會往下尋找，直接選最上層也行）。「進入工程測試模式…」按鈕會代勞第一步：先用 adb 找手機，找到就送 `adb reboot ftm`，再問你手機顯示什麼。看到黑底加一行簡體中文，就是進了測試模式，程式會讓手機把 DIAG 介面開到 USB 上並讀取手機，做完再按「離開測試模式」重新啟動。手機如果跟平常一樣開機，表示這版韌體已經不支援，要有 root 才行（用 Android App，或這裡的 adb 連線）。
+- **DIAG 埠（免 root）。** 手機自己開出 DIAG 介面時，程式直接從 USB 接上去。手機在工程測試模式（韌體還允許的話，用 `adb reboot ftm`），或 USB 設定含 `diag` 時，才會有這個介面。這種連法讀不到手機上的卡片檔案，所以 RF card 檔案另外準備，有兩種方式。預設是「依手機的韌體自動下載」：程式用 adb 讀出手機目前的韌體版本（要開 USB 偵錯，不需要 root），從 OPLUS 的更新伺服器只下載數據機分割區裡的卡片檔案，下載過就留在電腦上下次用。伺服器只提供最新一版：手機不是最新版時程式會停下來說明，不會拿別版的卡片來用。也可以「從資料夾讀取」，選手機目前韌體的 modem 映像檔解開後的資料夾（卡片在 `image/modem_pr/mcfg/configs/mcfg_ddr/rf/`，程式會往下尋找，直接選最上層也行）。「進入工程測試模式…」按鈕會代勞第一步：先用 adb 找手機（選自動下載時，會先把卡片檔案下載好，因為進了測試模式 adb 不一定看得到手機），找到就送 `adb reboot ftm`，再問你手機顯示什麼。看到黑底加一行簡體中文，就是進了測試模式，程式會讓手機把 DIAG 介面開到 USB 上並讀取手機，做完再按「離開測試模式」重新啟動。手機如果跟平常一樣開機，表示這版韌體已經不支援，要有 root 才行（用 Android App，或這裡的 adb 連線）。
 - **adb（已 root 的手機）。** 透過 `adb reverse`，讓手機內建的 `/vendor/bin/diag_socket_log` 把 DIAG 埠接到電腦，卡片檔案也直接從手機讀。USB 設定不會變動。
 
 電腦版可以尋找組合、顯示組合、寫入並讀回核對、移除覆寫檔，也能把兩個檔案存到電腦給其他工具寫入。取代或移除之前，會先把手機上原有的覆寫檔存一份到電腦。它不會重新啟動任何東西，變更要等你自己重新啟動手機才生效。B28／n28 子頻段、SM8650 的舊式卡片、數據機分割區備份，這三項只有 Android App 有。
@@ -151,6 +151,7 @@ App 有繁體中文、简体中文、日本語和 English，沒有要求任何�
 ./gradlew :desktop:run                      # 開啟視窗，需要 JDK 25
 ./gradlew :desktop:run --args="ports"       # 列出接著的 DIAG 介面、序列埠、adb 看到的手機
 ./gradlew :desktop:run --args="scan"        # 經 DIAG 埠讀出使用中的 RF card；已 root 的手機在前面加 --adb
+./gradlew :desktop:run --args="firmware"    # 讀出 adb 那支手機的韌體版本，下載它的 RF card 檔案；也可以直接給版本，例如 firmware PLR110_11.A.65_0650_202608071634
 ./gradlew :desktop:packageDmg -PbundleAdb   # 或 packageMsi、packageDeb：打包成目前這個系統的安裝檔，內附 adb
 ```
 
@@ -166,6 +167,7 @@ App 有繁體中文、简体中文、日本語和 English，沒有要求任何�
 | 寫入 | 在 `/rfc/` 寫入一個測試檔，讀回、同步、再刪除：1,500 位元組的兩種連線都通過，60,000 位元組的（比卡片檔大）經 adb 通過。視窗還沒有把卡片的覆寫檔實際寫進手機 |
 | 視窗 | 經 adb 讀到這支手機：卡 0542、43 張卡，以及 Android App 寫入的覆寫檔（LTE CA 783、EN-DC 530、NR-CA 2,035） |
 | 免 root | 還沒證實：測試時是用 root 把 DIAG 介面開出來的（見下方） |
+| 自動下載卡片（1.4.13） | OnePlus 13（CPH2653_11.F.94_2940_202609141259）從國際伺服器下載約 7 MB，43 張卡跟手機上的原廠卡片逐位元組相同；國行 Ace 6T（PLR110_11.A.65_0650_202608071634）從中國伺服器下載約 18 MB，20 張卡跟完整韌體解開的相同 |
 | Windows、Linux | 還沒接手機測過。Desktop workflow 會在 Windows、macOS、Linux 各打包一份並啟動打包好的程式：列得出 USB 介面和序列埠，能向 adb 查詢手機，內附的 adb 也能執行 |
 | 序列埠 | 還沒測過 |
 
@@ -179,4 +181,4 @@ App 有繁體中文、简体中文、日本語和 English，沒有要求任何�
 
 ## 出處與授權
 
-採用 [GNU General Public License v3.0](LICENSE)。這個專案原本是 reyzzxx 的行動網路監測 App [Efira](https://github.com/reyzzxx/efira) 的 fork，跟數據機溝通的部分就是從那裡來的。保有完整 Efira 功能的版本在標籤 [`full-efira-fork`](../../tree/full-efira-fork)。頻段數字使用 [Barlow Condensed](https://github.com/jpt/barlow) 字型（SIL Open Font License）。
+採用 [GNU General Public License v3.0](LICENSE)。這個專案原本是 reyzzxx 的行動網路監測 App [Efira](https://github.com/reyzzxx/efira) 的 fork，跟數據機溝通的部分就是從那裡來的。保有完整 Efira 功能的版本在標籤 [`full-efira-fork`](../../tree/full-efira-fork)。頻段數字使用 [Barlow Condensed](https://github.com/jpt/barlow) 字型（SIL Open Font License）。電腦版向 OPLUS 更新伺服器查詢韌體的做法，照 Reza Jelveh 的 [oplus-ota](https://github.com/fishing-agents/oplus-ota)（Apache-2.0；它的協定來自 RemuruSama 的 [OTA Pulse](https://github.com/RemuruSama/OTA-Pulse)），解壓縮用 Apache Commons Compress（Apache-2.0）和 XZ for Java（0BSD）。

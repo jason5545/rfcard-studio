@@ -22,6 +22,7 @@ class FtmTest {
     private class FakeAdb(var devices: String, var takesDiag: Boolean = true) : Adb("adb", null, 0) {
         val asked = ArrayList<String>()
         var usb = "mtp,adb"
+        var build = ""
 
         override fun run(vararg args: String, input: String?, timeoutMs: Long): Output {
             asked += args.joinToString(" ")
@@ -30,6 +31,8 @@ class FtmTest {
                 args[0] == "reboot" -> Output("", "", 0)
                 args.take(3) == listOf("shell", "setprop", "sys.usb.config") -> Output("", "", 0).also { if (takesDiag) usb = args[3] }
                 args.take(3) == listOf("shell", "getprop", "sys.usb.config") -> Output("$usb\n", "", 0)
+                args.take(3) == listOf("shell", "getprop", "ro.build.version.ota") -> Output("$build\n", "", 0)
+                args.take(3) == listOf("shell", "getprop", "ro.build.version.release") -> Output("16\n", "", 0)
                 else -> Output("", "not expected: ${args.joinToString(" ")}", 1)
             }
         }
@@ -37,7 +40,7 @@ class FtmTest {
 
     private val phone = "3B1F5DE5MS11ZCAC       device usb:1-1 product:CPH2653 model:CPH2653 device:OP5D55L1 transport_id:2"
 
-    private class Round(val studio: Studio, val modem: FakeModem, private val store: Preferences, private val data: java.io.File) {
+    private class Round(val studio: Studio, val modem: FakeModem, private val store: Preferences, val data: java.io.File) {
         fun settle(): UiState {
             Thread.sleep(50)
             while (studio.state.value.step != null) Thread.sleep(10)
@@ -50,7 +53,7 @@ class FtmTest {
         }
     }
 
-    private fun round(adb: FakeAdb?, port: Boolean = true): Round {
+    private fun round(adb: FakeAdb?, port: Boolean = true, cardsFrom: CardsFrom = CardsFrom.FOLDER): Round {
         val modem = FakeModem()
         val opener = object : EfsOpener {
             override fun <T> use(connection: Connection, block: (Efs) -> T): T {
@@ -61,11 +64,46 @@ class FtmTest {
             }
         }
         val store = Preferences.userRoot().node("im/hiroki/rfcardstudio/desktop-test-${System.nanoTime()}")
+        store.put("cards_from", cardsFrom.name)
         val data = Files.createTempDirectory("rfcard-studio-ftm").toFile()
         return Round(Studio(store, opener, data, adb = { adb }, diagPort = { port }, settleMs = 0), modem, store, data)
     }
 
     private fun failed(state: UiState) = (state.notice as Notice.Failed).problem
+
+    @Test
+    fun withFirmwareCardsTheyComeBeforeTheRestart() {
+        // A build whose cards are kept already: nothing is asked of the network, and the phone is restarted.
+        val adb = FakeAdb(phone).apply { build = "PLR110_11.A.65_0650_202608071634" }
+        val round = round(adb, cardsFrom = CardsFrom.FIRMWARE)
+        try {
+            val kept = java.io.File(round.data, "firmware/PLR110_11.A.65_0650_202608071634").apply { mkdirs() }
+            java.io.File(kept, "build.txt").writeText("PLR110_11.A.65_0650_202608071634\n")
+            round.studio.enterFtm()
+            val state = round.settle()
+            assertNull(state.notice)
+            assertEquals(Ftm.ASKED, state.ftm)
+            assertEquals("PLR110_11.A.65_0650_202608071634", state.build)
+            assertTrue(adb.asked.toString(), "reboot ftm" in adb.asked)
+        } finally {
+            round.end()
+        }
+    }
+
+    @Test
+    fun withFirmwareCardsAndNoBuildNothingIsRestarted() {
+        val adb = FakeAdb(phone)
+        val round = round(adb, cardsFrom = CardsFrom.FIRMWARE)
+        try {
+            round.studio.enterFtm()
+            val state = round.settle()
+            assertEquals(Problem.NO_BUILD, failed(state))
+            assertNull(state.ftm)
+            assertFalse(adb.asked.toString(), adb.asked.any { it.startsWith("reboot") })
+        } finally {
+            round.end()
+        }
+    }
 
     @Test
     fun withoutAPhoneNothingIsRestarted() {

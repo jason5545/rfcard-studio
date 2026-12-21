@@ -33,6 +33,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
     implementation("net.codecrete.usb:java-does-usb:1.3.0")
     implementation("com.fazecast:jSerialComm:2.11.4")
+    // The firmware's modem partition: its install operations are XZ or bzip2 (im.hiroki.rfcardstudio.firmware).
+    implementation("org.tukaani:xz:1.10")
+    implementation("org.apache.commons:commons-compress:1.28.0")
 
     testImplementation("junit:junit:4.13.2")
 }

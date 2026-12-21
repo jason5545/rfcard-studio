@@ -65,6 +65,12 @@ internal class Words(val hant: Boolean, private val windows: Boolean = System.ge
     val cardFiles = t("RF card files", "RF card 檔案")
     val fromPhone = t("Read from the phone", "從手機讀取")
     val fromFolder = t("From a folder", "從資料夾讀取")
+    val fromFirmware = t("Download for the phone's firmware", "依手機的韌體自動下載")
+    val fromFirmwareNote = t(
+        "adb tells which build the phone runs (USB debugging on, no root needed); its RF card files come from OPLUS's update server, a few MB of the modem partition, and are kept for the next time. Only the latest build of the phone's firmware is offered there: a phone on an older one has to be updated first, or its files chosen from a folder.",
+        "透過 adb 讀出手機目前的韌體版本（要開 USB 偵錯，不需要 root），再從 OPLUS 的更新伺服器只下載數據機分割區裡的 RF card 檔案，約幾 MB，下載過就留著下次用。伺服器只提供這款手機最新一版的韌體：手機不是最新版的話，請先更新，或改從資料夾讀取。",
+    )
+    fun lastBuild(build: String) = t("Last downloaded: $build", "上次下載：$build")
     val folderNone = t("No folder chosen", "還沒選資料夾")
     val choose = t("Choose…", "選擇…")
     val folderNote = t(
@@ -194,6 +200,7 @@ internal class Words(val hant: Boolean, private val windows: Boolean = System.ge
 
     fun step(step: Step) = when (step) {
         Step.CHECKING -> t("Reading the phone…", "正在讀取手機狀態…")
+        Step.FETCHING -> t("Downloading the RF card files of the phone's firmware…", "正在下載這支手機韌體的 RF card 檔案…")
         Step.BUILDING -> t("Trying every RF card as a source. About ten seconds…", "正在比對 RF card，約需 10 秒…")
         Step.WRITING -> t("Writing, then reading back to check…", "正在寫入，並讀回核對…")
         Step.REMOVING -> t("Removing the override…", "正在移除覆寫檔…")
@@ -222,6 +229,9 @@ internal class Words(val hant: Boolean, private val windows: Boolean = System.ge
         Problem.OTHER -> t("Something went wrong", "發生錯誤")
         Problem.FTM_NO_PHONE -> t("adb does not see the phone in test mode", "adb 看不到測試模式裡的手機")
         Problem.FTM_NO_DIAG -> t("The DIAG port did not open", "DIAG 埠開不起來")
+        Problem.NO_BUILD -> t("adb gives no firmware build to download the files of", "adb 讀不到手機的韌體版本，沒辦法下載檔案")
+        Problem.NOT_LATEST -> t("The phone is not on the latest firmware the update server offers", "手機的韌體不是更新伺服器上最新的一版")
+        Problem.FETCH_FAILED -> t("The RF card files could not be downloaded", "RF card 檔案下載失敗")
     }
 
     fun help(problem: Problem): String? = when (problem) {
@@ -248,6 +258,15 @@ internal class Words(val hant: Boolean, private val windows: Boolean = System.ge
         Problem.NO_DIAG_TOOL -> t("Use the DIAG port instead.", "請改用 DIAG 埠。")
         Problem.CARD_FILE_MISSING, Problem.NO_CARD_FILES -> t("The files have to be those of the firmware the phone runs.", "檔案要來自手機目前的韌體。")
         Problem.WRITE_LEFT -> t("Remove the override before you restart the phone.", "重新啟動手機之前，請先移除覆寫檔。")
+        Problem.NO_BUILD -> t(
+            "Connect the phone as it is, with USB debugging on, and read it again; or choose the files from a folder.",
+            "請在手機正常開機、開著 USB 偵錯時接上電腦再讀一次，或改從資料夾讀取。",
+        )
+        Problem.NOT_LATEST -> t(
+            "The server offers the latest build only, and the files of another could differ. Update the phone, or choose the files of its own build from a folder.",
+            "伺服器只提供最新一版，別版的檔案可能不一樣。請先更新手機，或從資料夾選手機目前這一版的檔案。",
+        )
+        Problem.FETCH_FAILED -> t("Check the network and try again, or choose the files from a folder.", "請檢查網路後再試一次，或改從資料夾讀取。")
         else -> null
     }
 

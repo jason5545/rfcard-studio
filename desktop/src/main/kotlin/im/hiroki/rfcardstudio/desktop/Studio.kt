@@ -11,6 +11,8 @@ import im.hiroki.rfcardstudio.diag.NoDiagPort
 import im.hiroki.rfcardstudio.diag.SerialLink
 import im.hiroki.rfcardstudio.diag.UsbLink
 import im.hiroki.rfcardstudio.diag.EfsOpener
+import im.hiroki.rfcardstudio.firmware.FirmwareCards
+import im.hiroki.rfcardstudio.firmware.OtaError
 import im.hiroki.rfcardstudio.rfcard.FiveGPack
 import im.hiroki.rfcardstudio.rfcard.RfCardDonor
 import im.hiroki.rfcardstudio.rfcard.RfCardEndc
@@ -37,7 +39,7 @@ import java.util.Locale
 import java.util.prefs.Preferences
 
 /** What is being done now; one thing at a time. */
-enum class Step { CHECKING, BUILDING, WRITING, REMOVING, SAVING, FTM_ENTERING, FTM_OPENING, FTM_LEAVING }
+enum class Step { CHECKING, FETCHING, BUILDING, WRITING, REMOVING, SAVING, FTM_ENTERING, FTM_OPENING, FTM_LEAVING }
 
 /**
  * Factory test mode, asked for from here ([Studio.enterFtm]). ASKED: the restart was sent, and only the person at the
@@ -49,8 +51,11 @@ enum class Ftm { ASKED, ON }
 /** How the modem is reached: a DIAG port the phone shows by itself, or a rooted phone through adb. */
 enum class Way { USB, ADB }
 
-/** Where the phone's RF card files come from: read off a rooted phone, or a folder of its firmware's. */
-enum class CardsFrom { PHONE, FOLDER }
+/**
+ * Where the phone's RF card files come from: read off a rooted phone, fetched from OPLUS's update server for the build
+ * the phone runs ([FirmwareCards]: adb tells the build without root), or a folder of its firmware's.
+ */
+enum class CardsFrom { PHONE, FIRMWARE, FOLDER }
 
 /** What the build takes besides every LTE CA combo of the phone's other cards (the Android app's switches). */
 data class Options(
@@ -66,14 +71,14 @@ data class Settings(
     val way: Way = Way.USB,
     /** The DIAG port for [Way.USB]: "auto", "vid:pid[:interface]", a serial port, "tcp:host:port". */
     val port: String = "auto",
-    val cardsFrom: CardsFrom = CardsFrom.FOLDER,
+    val cardsFrom: CardsFrom = CardsFrom.FIRMWARE,
     val folder: String = "",
     val options: Options = Options(),
     /** "" follows the system; "en" or "zh-Hant". */
     val language: String = "",
 ) {
     /** Reading the cards off the phone takes root, which only adb gives. */
-    val cardsSource: CardsFrom get() = if (way == Way.ADB) cardsFrom else CardsFrom.FOLDER
+    val cardsSource: CardsFrom get() = if (way == Way.ADB || cardsFrom != CardsFrom.PHONE) cardsFrom else CardsFrom.FOLDER
 }
 
 /** What can go wrong, as the window names it. */
@@ -86,6 +91,15 @@ enum class Problem {
 
     /** In factory test mode the phone would not show its DIAG interface, or the computer cannot open it. */
     FTM_NO_DIAG,
+
+    /** adb gives no build to fetch the cards of, and none was fetched before. */
+    NO_BUILD,
+
+    /** The phone runs another build than the latest the update server offers. */
+    NOT_LATEST,
+
+    /** The update server or its download could not be had. */
+    FETCH_FAILED,
 }
 
 class StudioError(val problem: Problem, val detail: String = "", cause: Throwable? = null) :
@@ -155,6 +169,10 @@ data class UiState(
     /** A change the modem has not read yet: it reads the files when the phone starts. */
     val restartDue: Boolean = false,
     val ftm: Ftm? = null,
+    /** While the cards are fetched ([Step.FETCHING]): what was downloaded so far. */
+    val fetched: Long = 0,
+    /** The build whose cards were fetched last, kept for factory test mode, where adb may not see the phone. */
+    val build: String = "",
 )
 
 /**
@@ -165,6 +183,8 @@ class Studio(
     private val store: Preferences = Preferences.userRoot().node("im/hiroki/rfcardstudio/desktop"),
     private val modem: EfsOpener = EfsOpener.REAL,
     private val data: File = dataFolder(),
+    /** Where fetched cards are kept ([FirmwareCards]). */
+    private val cache: File = File(data, "firmware"),
     /** adb, or null where there is none. */
     private val adb: () -> Adb? = { Adb.find()?.let { Adb(it) } },
     /** Whether a DIAG port can be opened right now. */
@@ -172,7 +192,7 @@ class Studio(
     private val settleMs: Long = 1_500,
 ) {
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
-    private val current = MutableStateFlow(UiState(settings = saved()))
+    private val current = MutableStateFlow(UiState(settings = saved(), build = store.get("firmware_ota", "")))
 
     val state: StateFlow<UiState> get() = current
 
@@ -275,6 +295,7 @@ class Studio(
     private fun cards(settings: Settings, card: String, res: ByteArray?, cmn: ByteArray?): Cards {
         val read: Map<String, ByteArray> = when (settings.cardsSource) {
             CardsFrom.PHONE -> Adb(Adb.find() ?: throw StudioError(Problem.NO_ADB)).cards()
+            CardsFrom.FIRMWARE -> cardFiles(firmware().path)
             CardsFrom.FOLDER -> cardFiles(settings.folder)
         }
         val files = RfCardPhone.pick(read).mapValues { read.getValue(it.value) }
@@ -293,6 +314,39 @@ class Studio(
         }.getOrDefault(false)
         val inPlace = RfCardInspect.inPlace(res, cmn, stockRes, if (subBands) cmn!! else stockCmn)
         return Cards(files, stockRes, stockCmn, RfCardInspect.contents(stockRes), inPlace, fits, subBands)
+    }
+
+    /**
+     * The folder of the cards of the build the phone runs ([FirmwareCards]): asked of adb (no root needed), fetched the
+     * first time, kept below [firmwareCache]. Where adb does not see the phone (in factory test mode it may not), the
+     * build fetched last is taken, if its cards are there.
+     */
+    private fun firmware(): File {
+        val adb = adb()
+        val asked = adb?.let { a -> runCatching { a.phone(); a.prop("ro.build.version.ota") to a.prop("ro.build.version.release") }.getOrNull() }
+        val ota = asked?.first?.takeIf { it.isNotEmpty() }
+        if (ota == null) {
+            val last = current.value.build
+            return last.takeIf { it.isNotEmpty() }?.let { FirmwareCards.cached(cache, it) }
+                ?: throw StudioError(Problem.NO_BUILD)
+        }
+        val android = asked.second.substringBefore('.').toIntOrNull() ?: 16
+        val step = current.value.step
+        val folder = try {
+            FirmwareCards.fetch(ota, android, cache) { stage, fetched ->
+                if (stage != FirmwareCards.Stage.DONE) current.update { it.copy(step = Step.FETCHING, fetched = fetched) }
+            }
+        } catch (failure: FirmwareCards.NotLatest) {
+            throw StudioError(Problem.NOT_LATEST, "${failure.phone} / ${failure.latest}", failure)
+        } catch (failure: OtaError) {
+            throw StudioError(Problem.FETCH_FAILED, failure.message.orEmpty(), failure)
+        } finally {
+            current.update { if (it.step == Step.FETCHING) it.copy(step = step, fetched = 0) else it }
+        }
+        store.put("firmware_ota", ota)
+        runCatching { store.flush() }
+        current.update { it.copy(build = ota) }
+        return folder
     }
 
     /** Tries every other card as a source for the phone's ([RfCardDonor.choose]) and shows the best build. */
@@ -394,6 +448,8 @@ class Studio(
     fun enterFtm() = run(Step.FTM_ENTERING) {
         val adb = adb() ?: throw StudioError(Problem.NO_ADB)
         adb.phone()
+        // The cards first, while adb still sees the phone as it is: in test mode it may not.
+        if (current.value.settings.cardsSource == CardsFrom.FIRMWARE) firmware()
         adb.rebootFtm()
         current.update { it.copy(ftm = Ftm.ASKED, phone = null, choice = null, preview = null) }
     }
@@ -450,6 +506,9 @@ class Studio(
                 else -> File(System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() } ?: "$home/.local/share", "rfcard-studio")
             }
         }
+
+        /** Where the RF card files fetched from OPLUS's update server are kept, a folder per build ([Studio.cache]). */
+        fun firmwareCache(): File = File(dataFolder(), "firmware")
 
         /**
          * The RF card files below [folder]: path → bytes. An unpacked modem image works as it is, the cards are searched

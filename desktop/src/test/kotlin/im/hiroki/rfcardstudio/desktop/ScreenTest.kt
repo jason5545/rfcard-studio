@@ -62,7 +62,7 @@ class ScreenTest {
             shot("1-start-en-adb", studio.state.value.copy(settings = Settings(language = "en", way = Way.ADB, cardsFrom = CardsFrom.PHONE)), dark = false)
             shot("6-ftm-asked-zh", studio.state.value.copy(settings = Settings(language = "zh-Hant"), ftm = Ftm.ASKED), dark = true)
             shot("6-ftm-closed-en", studio.state.value.copy(settings = Settings(language = "en"), notice = Notice.FtmClosed), dark = false)
-            studio.change(Settings(folder = File(fixtures, "mbn-all").path, language = "zh-Hant", options = Options(useBuiltInPack = true)))
+            studio.change(Settings(cardsFrom = CardsFrom.FOLDER, folder = File(fixtures, "mbn-all").path, language = "zh-Hant", options = Options(useBuiltInPack = true)))
             studio.check()
             shot("2-read-zh", studio.settle(), dark = true)
             studio.build()
