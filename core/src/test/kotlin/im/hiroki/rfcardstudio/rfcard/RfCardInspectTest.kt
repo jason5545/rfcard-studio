@@ -21,6 +21,15 @@ class RfCardInspectTest {
     private fun fixture(path: String): ByteArray = Files.readAllBytes(fixtures().resolve(path))
 
     @Test
+    fun missingEndcIsEmptyButAPartialTableIsInvalid() {
+        fun names(vararg fields: Byte) = RfCardEndc.recordNames(byteArrayOf(0x3a, fields.size.toByte()) + fields)
+        assertTrue(names().isEmpty())
+        assertTrue(names(0x7a, 2, 0, 0).isEmpty()) // Only zero offsets in RRC field 15.
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { names(0x7a, 2, 0, 1) }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { names(0x48, 1) } // Count, no references.
+    }
+
+    @Test
     fun whatIsInPlaceIsToldApart() {
         val res = fixture("expected/stock/0542_0_res.dat")
         val cmn = fixture("expected/stock/0542_0_cmn.dat")

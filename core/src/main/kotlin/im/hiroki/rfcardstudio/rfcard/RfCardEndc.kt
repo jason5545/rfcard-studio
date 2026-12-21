@@ -386,8 +386,17 @@ object RfCardEndc {
     }
 
     /** The name of every EN-DC record of a decompressed res, in order ([recordName]). */
-    fun recordNames(raw: ByteArray): List<String> =
-        Rrc(field(protobufFields(raw), 7).valueBytes).let { rrc -> rrc.refs.indices.map { recordName(rrc.record(it).first) } }
+    fun recordNames(raw: ByteArray): List<String> {
+        val table = field(protobufFields(raw), 7).valueBytes
+        // A card without EN-DC (e.g. PLR110 0355) may still have the offsets field. A partial table must fail.
+        val fields = protobufFields(table).filter { it.number in ENDC_RRC }
+        val only = fields.singleOrNull()
+        if (fields.isEmpty() || (only?.number == 15 && only.wire == 2 && only.valueBytes.all { it == 0.toByte() })) {
+            return emptyList()
+        }
+        val rrc = Rrc(table)
+        return rrc.refs.indices.map { recordName(rrc.record(it).first) }
+    }
 
     /** "28A-3A+n78A": LTE then NR components, each by band (highest first) and class. */
     fun recordName(bgs: List<ByteKey>): String {
