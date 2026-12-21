@@ -19,6 +19,7 @@
 set -euo pipefail
 W="$(cd "$(dirname "$0")/.." && pwd)"
 V="$(sed -n 's/^val appVersion = "\(.*\)"$/\1/p' "$W/desktop/build.gradle.kts")"
+NUMBER="${V%%-*}"  # packageVersion there: a beta has the number of the version it leads to
 TEAM="${SIGN_TEAM:-MW4GWYGX56}"
 NAME="RFCard Studio"
 BUNDLE_ID="im.hiroki.rfcardstudio.desktop"
@@ -118,8 +119,8 @@ cat > "$AR/Info.plist" <<PLIST
     <key>ApplicationPath</key><string>Applications/$NAME.app</string>
     <key>Architectures</key><array><string>$ARCH</string></array>
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
-    <key>CFBundleShortVersionString</key><string>$V</string>
-    <key>CFBundleVersion</key><string>$V</string>
+    <key>CFBundleShortVersionString</key><string>$NUMBER</string>
+    <key>CFBundleVersion</key><string>$NUMBER</string>
     <key>SigningIdentity</key><string>-</string>
     <key>Team</key><string>$TEAM</string>
   </dict>
@@ -170,7 +171,7 @@ xcrun stapler validate "$N"
 spctl -a -vv -t exec "$N" 2>&1 | tee "$OUT/spctl.txt"
 grep -q 'source=Notarized Developer ID' "$OUT/spctl.txt" || die "Gatekeeper does not see a notarized Developer ID app"
 codesign -d --entitlements - "$N" 2>/dev/null | grep -q 'com.apple.security.cs.allow-jit' || die "the signature lost the Java runtime's entitlements"
-[[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$N/Contents/Info.plist") == "$V" ]] || die "the version is not $V"
+[[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$N/Contents/Info.plist") == "$NUMBER" ]] || die "the version is not $NUMBER"
 # What was signed is started: it lists the ports (which loads the serial library from beside the jars) and runs its adb.
 "$N/Contents/MacOS/$NAME" ports | tee "$OUT/ports.txt"
 grep -q '^Serial ports that look like DIAG' "$OUT/ports.txt" || die "the signed app did not get as far as the serial ports"

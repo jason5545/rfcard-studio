@@ -17,7 +17,7 @@ kotlin {
 }
 
 // The Android app's version (app/build.gradle.kts versionName): one release holds both.
-val appVersion = "1.4.13"
+val appVersion = "1.4.14-beta.2"
 
 sourceSets.main {
     // The built-in 5G pack and the font are the Android app's own files; nothing else of its folders comes along.
@@ -99,7 +99,8 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "RFCard Studio"
-            packageVersion = appVersion
+            // The installers take numbers only: a beta has the number of the version it leads to.
+            packageVersion = appVersion.substringBefore('-')
             description = "Adds LTE CA, EN-DC and NR-CA combos to a Qualcomm phone's RF card"
             licenseFile.set(rootProject.file("LICENSE"))
             if (bundleAdb) appResourcesRootDir.set(adbResources)
