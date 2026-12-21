@@ -104,7 +104,8 @@ compose.desktop {
             licenseFile.set(rootProject.file("LICENSE"))
             if (bundleAdb) appResourcesRootDir.set(adbResources)
             // java.prefs keeps the settings; jdk.unsupported is what the USB and serial libraries ask for.
-            modules("java.prefs", "jdk.unsupported")
+            // java.net.http: the firmware download (im.hiroki.rfcardstudio.firmware).
+            modules("java.prefs", "jdk.unsupported", "java.net.http")
             macOS { bundleID = "im.hiroki.rfcardstudio.desktop" }
             windows { menuGroup = "RFCard Studio"; upgradeUuid = "6f0b7f0e-3a55-4c0b-9a4e-2f6c5d7c41a8" }
             linux { packageName = "rfcard-studio" }
