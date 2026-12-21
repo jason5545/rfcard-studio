@@ -42,6 +42,20 @@ And, as threads on XDA have always opened:
  */
 ```
 
+## The aim: more combos
+
+This project exists to add band combos: the ones the hardware can run and the stock card does not list. When a build
+goes wrong, the thing to fix is the build (the routes, their order, the resources they name), so that the combos stay.
+Cutting combos until the trouble stops is not a fix. Anyone who wants fewer combos already has the stock card.
+
+- That no stock card does something is a lead to follow, not proof that the hardware cannot do it.
+- A combo is given up for good only on evidence that the hardware cannot run it, and only as far as that evidence goes.
+- A build with fewer combos is a fair experiment, but a crash that goes away with it does not prove those combos
+  impossible: taking rows out also changes the length of the route tables and where the modem's search lands in them.
+
+Some versions below do leave combos out. Where the reason is a rule read off the stock cards, or a crash that is not
+explained yet, that is open work, not a settled limit of the hardware.
+
 ## Phones
 
 Counts are the phone's own card before → after, built by 1.4.13 from the firmware named below, without the built-in 5G combos.
