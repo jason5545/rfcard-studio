@@ -608,6 +608,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             val choice = RfCardDonor.choose(
                 phone.card, base, cards, null, phone.scan, null, options.ulCa, options.lowerMimo, options.endc, options.nrca, fiveGOnly,
                 fiveGNewBandsOnly = held != null, fiveGHeldBands = held?.let(FiveGAddBack::wholeBands),
+                sortVariants = true,
             )
             val preview = (choice.merged ?: choice.best)?.let { preview(it, phone) }
             current.update { it.copy(choice = choice, preview = preview) }
@@ -804,13 +805,14 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         val pack = compatiblePack(cards.keys, phone.stockRes) ?: throw IllegalStateException("the built-in combos do not fit this phone")
         val more = pack.cards().toSortedMap().map { it.key to it.value }
         // The donors in the order the merged build takes them; the built-in cards come after, as in RfCardDonor.choose.
-        val donors = RfCardDonor.choose(phone.card, base, cards, null, phone.scan, null, options.ulCa, options.lowerMimo, options.endc, options.nrca)
+        val donors = RfCardDonor.choose(phone.card, base, cards, null, phone.scan, null, options.ulCa, options.lowerMimo, options.endc, options.nrca, sortVariants = true)
             .ranked.filter { it.result.accepted }.map { it.card to cards.getValue(it.card) }
         check(donors.isNotEmpty()) { "no card of this phone can be a source" }
         val cache = RfCardGenerator.DonorCache()
         fun make(whole: Collection<String>?): RfCardGenerator.Result = RfCardGenerator.generate(
             base, donors, null, options.ulCa, options.lowerMimo, options.endc, cache, options.nrca, more,
             fiveGNewBandsOnly = whole != null, fiveGWholeBands = FiveGAddBack.wholeBands(whole.orEmpty()),
+            sortVariants = true,
         ).also { check(it.accepted) { "the build was rejected: ${it.rejections.joinToString("; ")}" } }
         fun pair(result: RfCardGenerator.Result) = checkNotNull(preview(RfCardDonor.Candidate(RfCardDonor.MERGED, result, null, null), phone)) { "the build has no res" }
         val whole = make(null)

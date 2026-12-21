@@ -84,6 +84,7 @@ object RfCardDonor {
         fiveGNewBandsOnly: Boolean = false,
         fiveGWholeBands: Set<Set<Pair<Int, Int>>> = emptySet(),
         fiveGHeldBands: Set<Set<Pair<Int, Int>>>? = null,
+        sortVariants: Boolean = false,
     ): Choice {
         var scanProblem: String? = null
         val phone = if (scan == null) {
@@ -103,7 +104,7 @@ object RfCardDonor {
         val tried = try {
             candidates.filterKeys { it != baseCard }.toSortedMap().map { (card, mbn) ->
                 pool.submit(Callable {
-                    val result = RfCardGenerator.generate(base, listOf(card to mbn), targets, ulCa, lowerMimo, endc, cache, nrca)
+                    val result = RfCardGenerator.generate(base, listOf(card to mbn), targets, ulCa, lowerMimo, endc, cache, nrca, sortVariants = sortVariants)
                     cache.settle(card, result.accepted)
                     var problem: String? = null
                     val rffe = phone?.let {
@@ -131,7 +132,7 @@ object RfCardDonor {
         val extra = fiveGOnly.toSortedMap().map { it.key to it.value }
         val merged = if (order.isEmpty() || order.size < 2 && extra.isEmpty()) null else {
             val result = RfCardGenerator.generate(
-                base, order.map { it.card to candidates.getValue(it.card) }, targets, ulCa, lowerMimo, endc, cache, nrca, extra, fiveGNewBandsOnly, fiveGWholeBands, fiveGHeldBands,
+                base, order.map { it.card to candidates.getValue(it.card) }, targets, ulCa, lowerMimo, endc, cache, nrca, extra, fiveGNewBandsOnly, fiveGWholeBands, fiveGHeldBands, sortVariants,
             )
             if (result.accepted) Candidate(MERGED, result, null, null) else null
         }

@@ -332,6 +332,9 @@ object RfCardGenerator {
     ): Result = generate(baseMbn, listOf("" to donorMbn), targets, ulCa, lowerMimo, endc, nrca = nrca)
 
     /**
+     * [sortVariants] enables the Android route-order trial for LTE CA and EN-DC. The desktop app and the
+     * Python reference comparisons keep band order until the on-device trial is complete.
+     *
      * [generate] from several [donors] (card id → MBN), the first one first: the later ones only add what is missing.
      * [fiveGOnly] (card id → MBN, or a RES out of a [FiveGPack]) add EN-DC and NR-CA combos only, after every donor, and
      * with [fiveGNewBandsOnly] only those of bands the build has none of (see the class), besides every one of the
@@ -352,6 +355,7 @@ object RfCardGenerator {
         fiveGNewBandsOnly: Boolean = false,
         fiveGWholeBands: Set<Set<Pair<Int, Int>>> = emptySet(),
         fiveGHeldBands: Set<Set<Pair<Int, Int>>>? = null,
+        sortVariants: Boolean = false,
     ): Result {
         require(donors.isNotEmpty()) { "no donor card" }
         require(fiveGNewBandsOnly || fiveGWholeBands.isEmpty() && fiveGHeldBands == null) { "fiveGWholeBands and fiveGHeldBands go with fiveGNewBandsOnly" }
@@ -518,13 +522,19 @@ object RfCardGenerator {
             }
         }
         val positionOf = HashMap<Int, Pair<Map<Pair<Boolean, Int>, Int>, Int>>() // tag (added?, index) → final index
+        val orders = finalRows.keys.associateWith { number ->
+            RouteOrder.forTable(baseRows[number].orEmpty(), descriptors, mappings, endc = false, sortVariants = sortVariants)
+        }
         for ((number, added) in appendedRows) {
             val baseCount = baseRows[number]?.size ?: 0
             val tags = MutableList(baseCount) { false to it }
             val merged = (baseRows[number] ?: emptyList()).toMutableList()
+            val order = orders.getValue(number)
+            val keys = merged.map { order.key(it, descriptors, mappings) }.toMutableList()
             for ((k, row) in added.withIndex()) {
-                val keys = merged.map { rowBandKey(it, descriptors, mappings) }
-                val at = upperBound(keys, rowBandKey(row, descriptors, mappings))
+                val key = order.key(row, descriptors, mappings)
+                val at = upperBound(keys, key)
+                keys.add(at, key)
                 merged.add(at, row)
                 tags.add(at, true to k)
             }
@@ -608,8 +618,9 @@ object RfCardGenerator {
             check(keptRows == table) { "original route field $number changed" }
         }
         for ((number, table) in checkRows) {
-            check(bandOrderInversions(table, checkTables.descriptors, checkTables.mappings).isEmpty()) {
-                "route field $number is out of band order"
+            val order = orders.getValue(number)
+            check(RfCardEndc.inOrder(table.map { order.key(it, checkTables.descriptors, checkTables.mappings) })) {
+                "route field $number is out of order"
             }
         }
         for ((m, match) in matches.withIndex()) {
@@ -657,7 +668,7 @@ object RfCardGenerator {
                     val bands = if (wanted == null) null else RfCardEndc.DEFAULT_LTE_BANDS to RfCardEndc.DEFAULT_NR_BANDS
                     RfCardEndc.add(
                         outRaw, base.raw, raw, cardCmn(base), bands?.first, bands?.second, lowerMimo,
-                        cache?.endc, card, ownEndc,
+                        cache?.endc, card, ownEndc, sortVariants,
                     )
                 } catch (error: IllegalArgumentException) {
                     skipped[card] = error.message.orEmpty()

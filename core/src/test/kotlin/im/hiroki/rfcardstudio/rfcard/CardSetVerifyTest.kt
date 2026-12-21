@@ -114,6 +114,7 @@ class CardSetVerifyTest {
             RfCardGenerator.DEFAULT_UL_CA, RfCardGenerator.DEFAULT_LOWER_MIMO, RfCardGenerator.DEFAULT_ENDC,
             nrca = RfCardGenerator.DEFAULT_NRCA, fiveGOnly = fiveGOnly, fiveGNewBandsOnly = fiveGNewBandsOnly,
             fiveGWholeBands = FiveGAddBack.wholeBands(fiveGWholeBands),
+            sortVariants = System.getenv("RFCARD_SORT_VARIANTS") == "1",
         )
 
     /**

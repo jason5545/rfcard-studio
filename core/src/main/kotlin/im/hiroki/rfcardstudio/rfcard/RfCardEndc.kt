@@ -886,6 +886,7 @@ object RfCardEndc {
         }
         val rows = LinkedHashMap<Int, MutableList<List<Int>>>().also { out -> card.rows.forEach { (n, t) -> out[n] = t.toMutableList() } }
         val appended = LinkedHashMap<Int, MutableList<List<Int>>>()
+        private val sortKeys = HashMap<Int, MutableList<List<Int>>>()
 
         private fun indexOf(number: Int, item: List<Int>): Int {
             val lookup = lookups.getValue(number)
@@ -923,8 +924,11 @@ object RfCardEndc {
         ): List<Int> {
             val row = rowDescriptors.indices.map { routeId(rowDescriptors[it], resources[it]) } + terminator
             val table = rows.getOrPut(number) { mutableListOf() }
-            val keys = table.map { key(it, descriptors, mappings) }
-            table.add(upperBound(keys, key(row, descriptors, mappings)), row)
+            val keys = sortKeys.getOrPut(number) { table.map { key(it, descriptors, mappings) }.toMutableList() }
+            val newKey = key(row, descriptors, mappings)
+            val at = upperBound(keys, newKey)
+            keys.add(at, newKey)
+            table.add(at, row)
             appended.getOrPut(number) { mutableListOf() }.add(row)
             return row
         }
@@ -1238,6 +1242,7 @@ object RfCardEndc {
         translators: Translators? = null,
         donorCard: String = "",
         own: Own? = null,
+        sortVariants: Boolean = false,
     ): Pair<ByteArray, Summary> {
         if (!hasEndc(raw)) throw IllegalArgumentException(NO_ENDC)
         if (!hasEndc(donorRaw)) throw IllegalArgumentException(NO_DONOR_ENDC)
@@ -1388,14 +1393,16 @@ object RfCardEndc {
             return raw to Summary(rrc.refs.size, 0, rrc.refs.size, 0, emptyMap(), dropped)
         }
 
-        for (number in ENDC_FIELDS) {
-            val table = card.rows[number] ?: emptyList()
-            check(inOrder(table.map { rowKey(it, card.descriptors, card.mappings) })) { "base EN-DC field $number is not in order; cannot insert rows into it" }
+        val orders = ENDC_FIELDS.associateWith { number ->
+            val table = card.rows[number].orEmpty()
+            val order = RouteOrder.forTable(table, card.descriptors, card.mappings, endc = true, sortVariants = sortVariants)
+            check(inOrder(table.map { order.key(it, card.descriptors, card.mappings) })) { "base EN-DC field $number is not in order; cannot insert rows into it" }
+            order
         }
         val builder = RouteBuilder(card)
         for (plan in planned) {
             if (plan.row != null) continue
-            val row = builder.addRow(plan.field, plan.descriptors, plan.resources, plan.terminator, ::rowKey)
+            val row = builder.addRow(plan.field, plan.descriptors, plan.resources, plan.terminator, orders.getValue(plan.field)::key)
             plan.row = row
             routeBySig[plan.field to sortedSignature(plan.descriptors.map(::descriptorSignature))] = row
             rowResources[row] = plan.resources
@@ -1447,9 +1454,10 @@ object RfCardEndc {
         val checkRrc = Rrc(newRrc)
         builder.checkOriginal(checkCard)
         for (number in LTE_FIELDS + NRCA_FIELDS) check(checkCard.rows[number] == card.rows[number]) { "route field $number changed" }
-        for (number in ENDC_FIELDS) {
-            val rows = checkCard.rows[number] ?: emptyList()
-            check(inOrder(rows.map { rowKey(it, checkCard.descriptors, checkCard.mappings) })) { "EN-DC field $number is out of order" }
+        val checkedKeys = orders.mapValues { (number, order) ->
+            val keys = checkCard.rows[number].orEmpty().map { order.key(it, checkCard.descriptors, checkCard.mappings) }
+            check(inOrder(keys)) { "EN-DC field $number is out of order" }
+            keys
         }
         check(rrc.refs.indices.map { checkRrc.record(it) } == baseRecords) { "original EN-DC records changed" }
         protobufFields(rrcRaw).zip(protobufFields(newRrc)).forEach { (old, new) ->
@@ -1473,7 +1481,7 @@ object RfCardEndc {
             val table = checkCard.rows.getValue(plan.field)
             val row = plan.row!!
             val at = table.indexOf(row)
-            val keys = table.map { rowKey(it, checkCard.descriptors, checkCard.mappings) }
+            val keys = checkedKeys.getValue(plan.field)
             var position = lowerBound(keys, keys[at])
             while (position < keys.size && keys[position] == keys[at] && position != at) position++
             check(position == at) { "EN-DC row of ${plan.target} would not be found by the modem's search" }
