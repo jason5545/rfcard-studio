@@ -130,12 +130,15 @@ class RouteReplayTest {
         val donors = choice.ranked.filter { it.result.accepted }.map { it.card to cards.getValue(it.card) }
         val previous = RfCardGenerator.generate(base, donors, null, true, true, true, nrca = true,
             fiveGOnly = extra.toSortedMap().toList(), sortVariants = false)
+        val sorted = RfCardGenerator.generate(base, donors, null, true, true, true, nrca = true,
+            fiveGOnly = extra.toSortedMap().toList(), preserveSinglePairs = false)
         val current = choice.merged!!.result
-        for (result in listOf(previous, current)) {
+        for (result in listOf(previous, sorted, current)) {
             assertNoFailedEndc(result)
             assertNoFailedNrca(result)
         }
-        assertOnlyRouteOrderChanged(previous.raw!!, current.raw!!)
+        assertOnlyRouteOrderChanged(previous.raw!!, sorted.raw!!)
+        assertOnlySinglePairsAdded(sorted.raw, current.raw!!)
         val oldNr = RouteReplay.nrMisses(RfCardEndc.Card(previous.raw))
         val newNr = RouteReplay.nrMisses(RfCardEndc.Card(current.raw))
         println("NR-CA rows missed (12-byte layout): ${oldNr.size} -> ${newNr.size}")
@@ -151,7 +154,7 @@ class RouteReplayTest {
         val summary = current.summary!!
         println("LTE ${summary.lteAfter}, EN-DC ${summary.endc?.endcAfter}, NR-CA ${summary.nrca?.nrcaAfter}")
         if (oldHash == "7fcc9b515953f6fd87a2e26dc59df7035507c50072c73b12d39ad11019ed0287") {
-            val release = restoreRouteOrder(previous.raw, current.raw, RfCardEndc.NRCA_FIELDS)
+            val release = restoreRouteOrder(previous.raw, sorted.raw, RfCardEndc.NRCA_FIELDS)
             assertEquals("7f1ad11f0e45027a37a9a012f90c0870814bf3cfa99731de1226ebc016f40675", sha256Hex(RfCardSubband.efsOf(release)))
             // Keep counterexamples too. In particular 41C+n78 already works in this file.
             fun counts(rows: List<RouteReplay.Probe>) = requests.map { request ->

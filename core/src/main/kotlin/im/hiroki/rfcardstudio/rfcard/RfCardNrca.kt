@@ -10,7 +10,7 @@ import im.hiroki.rfcardstudio.rfcard.RfCardEndc.maxLayers
 /**
  * Adds NR-CA (SA carrier aggregation) combos to an RF card's RES, each route translated from a donor card. Ported from
  * qcom-rfcard-efs-override (GPL-3.0) tools/res_nrca.py add_nrca.
- * 比對舊版 Python 的產出時，關閉同頻段內的排序。
+ * 比對舊版 Python 的產出時，關閉同頻段內的排序與單載波配對。
  *
  * RES field 5 keeps the NR-CA route tables next to the LTE and EN-DC ones: field 68 / 70 / 72 / 74 / 76 for 1–5
  * components, a contiguous component (n78C, n78D, n41C) being one component whose resources are a 5.65 / 5.66 list.
@@ -245,6 +245,27 @@ object RfCardNrca {
         var finalRow = -1
     }
 
+    /**
+     * 原廠的雙層上行單載波 A 在 5.68 同時列出 0x09、0x0a。兩列都符合 bgFits，
+     * 只取第一列會漏掉後者。只保留來源卡確實有的配對，兩列分別轉譯，列尾也各自取自來源。
+     * 位移 3 的其他值、多載波與 10 位元組格式未驗證，不從上行層數推算新描述子。
+     */
+    private fun pairedRoute(
+        bg: ByteKey,
+        first: Need,
+        run: List<Triple<Int, List<Int>, List<ByteKey>>>,
+        donor: Card,
+        translator: RfCardEndc.Translator,
+    ): Need? {
+        if (bgGet(bg, "dl_bw_class") != 1 || bgGet(bg, "ul_bw_class") != 1 || bgGet(bg, "ul_ant") != 2) return null
+        val d = first.descriptors.single().bytes
+        if (d.size != RfDescriptor.LEGACY_SIZE || d[3].toInt() != 0x09) return null
+        val other = ByteKey(d.copyOf().also { it[3] = 0x0a })
+        val (index, row, ds) = run.firstOrNull { it.third.single() == other } ?: return null
+        val resources = translator.planRow(listOf(68, index), donor.components(row), false).first ?: return null
+        return Need(0, ds, resources, row.last(), index)
+    }
+
     private class Planned(
         val target: String,
         val donorRecordIndex: Int,
@@ -293,6 +314,7 @@ object RfCardNrca {
         ownPowerClasses: Set<Int>? = null,
         own: RfCardEndc.Own? = null,
         sortVariants: Boolean = true,
+        preserveSinglePairs: Boolean = sortVariants,
     ): Pair<ByteArray, Summary> {
         if (!hasNrca(raw)) throw IllegalArgumentException(NO_NRCA)
         if (!hasNrca(donorRaw)) throw IllegalArgumentException(NO_DONOR_NRCA)
@@ -377,6 +399,10 @@ object RfCardNrca {
             if (why != null) {
                 drop(why)
                 continue
+            }
+            if (preserveSinglePairs && number == 68 && needs.size == 1) {
+                val run = donorRuns.getValue(number to searchKey(bgs, 0))
+                pairedRoute(bgs.single(), needs.single(), run, donor, translator)?.let(needs::add)
             }
             taken.add(key)
             planned.add(Planned(name, k, expression, number, bgs, prop, needs))
@@ -493,7 +519,13 @@ object RfCardNrca {
             check(bgs == plan.newBgs) { "NR-CA record of ${plan.target} did not come out as built" }
             val table = checkCard.rows.getValue(plan.field)
             for (need in plan.needs) {
-                val at = foundRow(table, checkCard.descriptors, checkCard.mappings, bgs, need.pcell)
+                // 配對的兩列都能通過一般搜尋。報告及驗證要分別定位到原本選定的描述子。
+                val at = if (plan.field == 68 && plan.needs.size == 2) {
+                    table.indices.firstOrNull { i ->
+                        val d = checkCard.descriptors[checkCard.mappings[table[i].first()].first]
+                        d == need.descriptors.single() && rowServes(bgs, 0, need.descriptors)
+                    }
+                } else foundRow(table, checkCard.descriptors, checkCard.mappings, bgs, need.pcell)
                 check(at != null) { "no row of field ${plan.field} serves ${plan.expression} with ${nrcaName(listOf(bgs[need.pcell]))} as PCell" }
                 need.finalRow = at!!
             }

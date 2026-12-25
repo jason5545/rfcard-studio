@@ -106,8 +106,8 @@ The comparison runs Find combos with all donors, no RFFE scan, all four options 
 and the built-in pack when compatible. It produces both orders from the same donor
 ranking. The report includes table/row indices and RRC references, all zero-based.
 For a full per-donor and merged check use `tools/verify-cards.sh /path/to/cards --parity none`.
-Historical Python byte comparisons use band-only order. Tests with those fixtures also
-compare current outputs after accounting for row order.
+Historical Python byte comparisons use band-only order and the original first-match rule.
+The replay separates changes in ordering from additional single-carrier routes.
 
 ## NR-CA 同一組頻段內的路由順序
 
@@ -141,3 +141,32 @@ RFCARD_FIXTURES=/path/to/fixtures ./gradlew :core:test \
 原廠也有單上行紀錄只找得到雙上行路由的情形。保留原本按頻段找起點、逐列檢查上限的
 `foundRow` 模型，另驗證每個可當主載波的頻段。只含 n1 和 n78 的 59 筆紀錄共有 75 種選擇，
 重排前後都有路由，其中 19 種的第一條可用路由改變。這些數字不能用來推算實機分配失敗次數。
+
+## 單載波的第二列
+
+只看 12 位元組描述子、單一 NR 頻段群組、上下行頻寬等級都是 A 的紀錄。
+以一張卡的一個頻段為單位，檢查 7.4 指到的頻段群組及 5.68 的所有列。
+同一頻段可能同時有一層與兩層上行的紀錄，因此要先按卡號與頻段分組。
+
+| 來源 | 有 `ul_ant=2`，有兩種描述子 | 沒有 `ul_ant=2`，只有第一種 | 其他情形 |
+|---|---:|---:|---:|
+| 一加 13 的 43 張原廠卡 | 26 | 587 | 0 |
+| 內建的 34 張來源卡 | 106 | 544 | 0 |
+
+每一對描述子只有位移 3 不同。第一列為 `0x09`，列尾 16383，第二列為 `0x0a`，列尾 8191。
+部分卡共用相同內容，不能把 132 組當成 132 種硬體。按頻段、描述子、資源與列尾去重，
+兩組來源各有 10、15 種成對的表。內建來源卡的 n1 有 15 份，去重後剩兩種。
+一加 13 的原廠範例來自 n41 和 n78，其中四份 n41 的兩列使用不同發射路徑。
+
+原來的 `bgFits` 會接受兩列，`firstOrNull` 卻只帶入第一列。以 1306 合入 0542 為例，
+n1 第一列轉譯後是原有的路徑 16、19、22、24、29、31。第二列轉譯後也用這些路徑，
+但描述子和列尾不同。現在保留來源卡中符合上述配對的第二列，獨立轉譯並檢查資源，
+不改第一列、功率設定或 RRC 紀錄。找不到配對或第二列無法轉譯時，保留原有的合併結果。
+不把這個判準套到多載波，也不假定描述子的位移 3 就是上行層數。
+
+同一份 0542 全合併範例，5.68 的 n1、n3、n40 各多一列，n41 原有的配對保持不變。
+NR-CA 仍是 1,998 筆。用 `foundRow` 展開 2,358 種主載波選擇，第一條符合的路由內容都沒變。
+實機是否另有查找第二列的條件，仍要靠實際配置與分配結果驗證。
+
+`sortVariants=false` 重現歷史 Python 結果。單獨指定 `preserveSinglePairs=false`
+可重現已排序、只取第一列的版本。上面的測試指令同時檢查這三種輸出。

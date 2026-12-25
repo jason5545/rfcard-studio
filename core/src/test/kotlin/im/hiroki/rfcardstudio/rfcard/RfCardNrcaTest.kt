@@ -148,7 +148,11 @@ class RfCardNrcaTest {
         val donors = choice.ranked.filter { it.result.accepted }.map { it.card to cards.getValue(it.card) }
         val coarse = RfCardGenerator.generate(mbn, donors, null, true, true, true, nrca = true,
             fiveGOnly = pack.toSortedMap().toList(), sortVariants = false).raw!!
-        val release = restoreRouteOrder(coarse, raw, RfCardEndc.NRCA_FIELDS)
+        val sorted = RfCardGenerator.generate(mbn, donors, null, true, true, true, nrca = true,
+            fiveGOnly = pack.toSortedMap().toList(), preserveSinglePairs = false).raw!!
+        assertOnlyRouteOrderChanged(coarse, sorted)
+        assertOnlySinglePairsAdded(sorted, raw)
+        val release = restoreRouteOrder(coarse, sorted, RfCardEndc.NRCA_FIELDS)
         assertEquals("852fb88b84bb455c79361685ce5483852b3eedd34c0c33555973ab844ad544a3", sha256Hex(RfCardSubband.efsOf(release)))
         assertEquals(302, RouteReplay.nrMisses(RfCardEndc.Card(release)).size)
         val card = RfCardEndc.Card(raw)
@@ -164,6 +168,10 @@ class RfCardNrcaTest {
         assertEquals(emptyList<String>(), receiverClashes(original.raw, raw, cardCmn(original)))
         val rows = card.rows.getValue(70)
         val rrc = RfCardEndc.Rrc(field(protobufFields(raw), 7).valueBytes, RfCardEndc.NRCA_RRC)
+        checkSinglePairs(card, rrc)
+        val prior = RfCardEndc.Card(sorted)
+        assertEquals(prior.r61, card.r61)
+        assertEquals(prior.rows.getValue(68).size + 3, card.rows.getValue(68).size)
         for (bands in listOf(listOf(78, 1), listOf(1, 78))) {
             // 原廠第 13、15 筆只有一路上行，第 11 筆可用任一頻段當主載波。
             for (record in listOf(if (bands.first() == 78) 15 else 13, 11)) {
@@ -176,6 +184,52 @@ class RfCardNrcaTest {
                 assertEquals(record == 11, resourceShape(cs.last().resources.single()).second > 0)
             }
         }
+    }
+
+    private fun checkSinglePairs(card: RfCardEndc.Card, groups: RfCardEndc.Rrc) {
+        // 同一組 n1 路徑上有兩種描述子。只用 foundRow 檢查會漏掉第二種。
+        val singleRows = card.rows.getValue(68)
+        val dual = groups.refs.indices.map { groups.record(it).first }.filter { gs ->
+            gs.size == 1 && RfCardEndc.bgGet(gs.single(), "dl_bw_class") == 1 &&
+                RfCardEndc.bgGet(gs.single(), "ul_bw_class") == 1 && RfCardEndc.bgGet(gs.single(), "ul_ant") == 2
+        }
+        assertEquals(setOf(1, 3, 40, 41), dual.map { RfCardEndc.bgGet(it.single(), "band") }.toSet())
+        for (gs in dual) {
+            val matching = singleRows.filter { row ->
+                RfCardNrca.rowServes(gs, 0, card.components(row).map { it.descriptor })
+            }
+            val tags = matching.map { row -> card.components(row).single().descriptor.bytes[3].toInt() to row.last() }
+            assertEquals(RfCardEndc.recordExpression(gs), listOf(9 to 16383, 10 to 8191), tags)
+            for (row in matching) assertEquals(2, resourceShape(card.components(row).single().resources.single()).second)
+        }
+    }
+
+    @Test
+    fun n1KeepsTheSecondDonorRouteOnlyWhenPresent() {
+        val stock = readCard(base())
+        val src = FiveGPack.parse(java.io.File("../app/src/main/assets/${FiveGPack.ASSET}").readText()).cards().getValue("1306")
+        val source = RfCardEndc.Card(src)
+        fun merge(donor: ByteArray) = RfCardNrca.add(stock.raw, stock.raw, donor, cardCmn(stock), nrBands = listOf(1))
+        val (raw, report) = merge(src)
+        val after = RfCardEndc.Card(raw)
+        val routes = report.targets.getValue("n1A").single().rows
+        assertEquals(listOf(0, 1), routes.map { it.donorRow })
+        assertEquals(listOf("existing", "added"), routes.map { it.routeStatus })
+        assertEquals(mapOf(68 to 1), report.routeRowsAppended)
+        for (route in routes) {
+            val row = after.rows.getValue(68)[route.finalRow]
+            val from = source.rows.getValue(68)[route.donorRow]
+            val c = after.components(row).single()
+            assertEquals(source.components(from).single().descriptor, c.descriptor)
+            assertEquals(from.last(), row.last())
+            assertEquals(listOf(16, 19, 22, 24, 29, 31), resourcePaths(c.resources.single()))
+        }
+        // 反例只移除來源的第二列，不能只憑 ul_ant 造一列，原能加入的 RRC 紀錄也不能消失。
+        val rows = field(protobufFields(source.field5), 68).valueBytes
+        val shorter = rows.copyOfRange(0, 4) + rows.copyOfRange(8, rows.size)
+        val (single, noPair) = merge(replaceFields(src, mapOf(5 to replaceFields(source.field5, mapOf(68 to shorter)))))
+        assertEquals(emptyMap<Int, Int>(), noPair.routeRowsAppended)
+        assertArrayEquals(field(protobufFields(raw), 7).valueBytes, field(protobufFields(single), 7).valueBytes)
     }
 
     @Test

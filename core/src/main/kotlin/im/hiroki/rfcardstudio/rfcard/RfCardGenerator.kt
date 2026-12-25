@@ -334,6 +334,7 @@ object RfCardGenerator {
     /**
      * Leave [sortVariants] enabled for all phone builds. False reproduces historical RES files for
      * comparison with old reports and Python fixtures.
+     * [preserveSinglePairs] 只在重現舊版時關閉，讓測試能單獨比對排序與單載波路由的差異。
      *
      * [generate] from several [donors] (card id → MBN), the first one first: the later ones only add what is missing.
      * [fiveGOnly] (card id → MBN, or a RES out of a [FiveGPack]) add EN-DC and NR-CA combos only, after every donor, and
@@ -356,6 +357,7 @@ object RfCardGenerator {
         fiveGWholeBands: Set<Set<Pair<Int, Int>>> = emptySet(),
         fiveGHeldBands: Set<Set<Pair<Int, Int>>>? = null,
         sortVariants: Boolean = true,
+        preserveSinglePairs: Boolean = sortVariants,
     ): Result {
         require(donors.isNotEmpty()) { "no donor card" }
         require(fiveGNewBandsOnly || fiveGWholeBands.isEmpty() && fiveGHeldBands == null) { "fiveGWholeBands and fiveGHeldBands go with fiveGNewBandsOnly" }
@@ -705,7 +707,7 @@ object RfCardGenerator {
                 val built = try {
                     RfCardNrca.add(
                         outRaw, base.raw, raw, cardCmn(base), if (wanted == null) null else RfCardEndc.DEFAULT_NR_BANDS, ulCa,
-                        cache?.endc, card, powerClasses, ownNrca, sortVariants,
+                        cache?.endc, card, powerClasses, ownNrca, sortVariants, preserveSinglePairs,
                     )
                 } catch (error: IllegalArgumentException) {
                     skipped[card] = error.message.orEmpty()

@@ -38,6 +38,34 @@ class FiveGPackTest {
         }
     }
 
+    @Test
+    fun singleCarrierPairsInThePackFollowTheDualUplinkRecords() {
+        // 依卡號和頻段分組。同一頻段也可能另有單層上行，不能用那一筆否定第二列。
+        var paired = 0
+        for ((id, raw) in pack.cards()) {
+            val card = RfCardEndc.Card(raw)
+            val rrc = RfCardEndc.Rrc(field(protobufFields(raw), 7).valueBytes, RfCardEndc.NRCA_RRC)
+            val dual = rrc.refs.indices.mapNotNull { rrc.record(it).first.singleOrNull() }
+                .filter { RfCardEndc.bgGet(it, "dl_bw_class") == 1 && RfCardEndc.bgGet(it, "ul_bw_class") == 1 &&
+                    RfCardEndc.bgGet(it, "ul_ant") == 2 }
+                .map { RfCardEndc.bgGet(it, "band") }.toSet()
+            val rows = card.rows.getValue(68).filter { row ->
+                val d = card.component(row.first()).descriptor.bytes
+                RfDescriptor.dlClass(d) == 1 && RfDescriptor.ulClass(d) == 1
+            }.groupBy { card.component(it.first()).band }
+            val withSecondRow = rows.filterValues { run ->
+                run.any { card.component(it.first()).descriptor.bytes[3].toInt() == 10 }
+            }
+            assertEquals(id, dual, withSecondRow.keys)
+            for ((band, run) in withSecondRow) {
+                val tags = run.map { card.component(it.first()).descriptor.bytes[3].toInt() to it.last() }
+                assertEquals("$id n$band", listOf(9 to 16383, 10 to 8191), tags)
+                paired++
+            }
+        }
+        assertEquals(106, paired)
+    }
+
     /**
      * With fiveGNewBandsOnly (the baseline of the app's test of the built-in combos) the pack leaves what the phone's own cards give as it
      * is: every record and band group of the build without it stands, in order, with no band group more, and a record

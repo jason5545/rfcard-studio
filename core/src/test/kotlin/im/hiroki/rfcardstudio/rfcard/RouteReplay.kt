@@ -192,6 +192,35 @@ internal fun assertOnlyRouteOrderChanged(before: ByteArray, after: ByteArray) {
     assertArrayEquals(before, restoreRouteOrder(before, after, fields))
 }
 
+/** 允許 5.68 插入配對的第二列。後續來源卡的描述子和對應表索引會平移，逐列展開後再比。 */
+internal fun assertOnlySinglePairsAdded(before: ByteArray, after: ByteArray) {
+    assertArrayEquals(field(protobufFields(before), 7).valueBytes, field(protobufFields(after), 7).valueBytes)
+    val a = RfCardEndc.Card(before)
+    val b = RfCardEndc.Card(after)
+    assertEquals(a.rows.keys, b.rows.keys)
+    fun expanded(card: RfCardEndc.Card, number: Int) = card.rows.getValue(number).map { row ->
+        card.components(row).map { it.descriptor to it.resources } to row.last()
+    }
+    for (number in a.rows.keys) {
+        val old = expanded(a, number)
+        val current = expanded(b, number)
+        if (number != 68) {
+            assertEquals("field $number", old, current)
+            continue
+        }
+        val added = current.filterNot { it in old }
+        assertEquals(old, current.filterNot { it in added })
+        val descriptors = current.map { it.first.single().first }
+        for ((components, _) in added) {
+            val d = components.single().first
+            assertEquals(12, d.bytes.size)
+            assertEquals(10, d.bytes[3].toInt())
+            assertEquals(1, descriptors.count { it == d })
+            assertTrue(ByteKey(d.bytes.copyOf().also { it[3] = 9 }) in descriptors)
+        }
+    }
+}
+
 /** Retain the historical Python hash and row indices, and verify the current output against it. */
 internal fun referenceBuild(build: (Boolean) -> RfCardGenerator.Result): RfCardGenerator.Result {
     val previous = build(false)
