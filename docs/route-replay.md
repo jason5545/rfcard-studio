@@ -108,3 +108,36 @@ ranking. The report includes table/row indices and RRC references, all zero-base
 For a full per-donor and merged check use `tools/verify-cards.sh /path/to/cards --parity none`.
 Historical Python byte comparisons use band-only order. Tests with those fixtures also
 compare current outputs after accounting for row order.
+
+## NR-CA 同一組頻段內的路由順序
+
+1.4.14 排了 LTE CA 和 EN-DC，NR-CA 仍把新增列放在同一組頻段的末端。
+以一加 13 的 0542 為例，欄位 5.70 裡的 n78＋n1 先有原廠的單上行 n78C、雙上行 n78A，
+其他卡再補進單上行 n78A。只看頻段時，三列都排對了。再看描述子，同一種上行配置卻被拆開了。
+
+12 位元組格式的排序鍵依序是頻段、位移 3 的低三位、上行頻寬等級、下行頻寬等級、接收層數。
+每欄先比完所有載波，再比下一欄。位移 3 的低三位在原廠列裡有 0、1、2、4，確切語意未知。
+這套順序符合一加 13 的 43 張原廠卡（10,061 列）和內建來源卡的 34 份表（8,243 列）。
+省略上行頻寬等級時，內建來源卡有 35 處逆序，例如 n78 下行 D、上行 A 排在下行 C、上行 C 前面。
+頻寬數值不拿來打破平手，原廠 0682 有 200 MHz 排在 190 MHz 前面的例子。
+同鍵保留原有順序。10 位元組格式和原廠列序不符的表維持原本的頻段排序。
+
+### 離線重現
+
+使用一加 13 的 43 張卡、RFFE 掃描樣本、全部合併、開啟內建 5G 組合。
+列號從 0 起算。測試會從兩種排序的結果還原 1.4.14 的 RES，核對雜湊與各列出現次數。
+
+```sh
+RFCARD_FIXTURES=/path/to/fixtures ./gradlew :core:test \
+  --tests '*RfCardNrcaTest' --tests '*RouteOrderTest' --tests '*FiveGPackTest' --info
+```
+
+把每列自己的鍵拿去做二分搜尋，再從下界往後掃同鍵列，1.4.14 的 723 列有 302 列掃不到，
+其中只含 n1 和 n78 的 27 列有 23 列掃不到。例子是 n78A 主載波搭 n1A、兩邊都能上行。
+查第 244 列的鍵會落到第 252 列，已經進入 n78＋n3。重排後同鍵的兩列在 247、248，
+從 247 起都掃得到。全部 723 列都能用自己的鍵找到。
+
+這個實驗只驗證表的順序。拿 RRC 紀錄來查時，一列可以服務多種頻寬和層數，
+原廠也有單上行紀錄只找得到雙上行路由的情形。保留原本按頻段找起點、逐列檢查上限的
+`foundRow` 模型，另驗證每個可當主載波的頻段。只含 n1 和 n78 的 59 筆紀錄共有 75 種選擇，
+重排前後都有路由，其中 19 種的第一條可用路由改變。這些數字不能用來推算實機分配失敗次數。

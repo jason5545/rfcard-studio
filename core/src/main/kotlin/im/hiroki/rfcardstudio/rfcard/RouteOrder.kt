@@ -1,33 +1,41 @@
 package im.hiroki.rfcardstudio.rfcard
 
 /**
- * Order inside one band tuple, inferred from 133 SM8750/SM8850/SM8975 cards (PR #1). Compare a whole
- * column before the next one. Bandwidth only breaks ties introduced by combining different cards.
- * A firmware's original rows must stay in order. Use the old band key for a table that disagrees. NR-CA has its own search.
+ * 同一組頻段內，逐欄比較所有載波，詳見 docs/route-replay.md。
+ * 原廠表的列序若不符合這套規則，該表只按原來的頻段鍵插入，保留原廠列的相對順序。
  */
-internal class RouteOrder(
-    private val endc: Boolean,
+internal class RouteOrder private constructor(
+    private val number: Int,
     private val variants: Boolean,
 ) {
+    private val endc = number in RfCardEndc.ENDC_FIELDS
+    private val nrca = number in RfCardEndc.NRCA_FIELDS
+
     fun key(row: List<Int>, descriptors: List<ByteKey>, mappings: List<Pair<Int, Int>>): List<Int> {
         if (!variants) return if (endc) RfCardEndc.rowKey(row, descriptors, mappings) else rowBandKey(row, descriptors, mappings)
         val ds = row.dropLast(1).map { descriptors[mappings[it].first].bytes }
         return buildList {
             if (endc) add(ds.count { RfDescriptor.tech(it) == RfCardEndc.NR_TECH })
             ds.mapTo(this, RfDescriptor::band)
-            if (!endc) {
+            if (nrca) {
+                // 12 位元組格式先比位移 3 的低三位。原廠卡裡這個值和上行旗標、發射路徑數都不完全相符。
+                ds.mapTo(this) { it[3].toInt() and 7 }
+                ds.mapTo(this, RfDescriptor::ulClass)
+            } else if (!endc) {
                 add(ds.count { RfDescriptor.ulClass(it) != 0 })
                 ds.mapTo(this, RfDescriptor::ulClass)
             }
             ds.mapTo(this, RfDescriptor::dlClass)
             ds.mapTo(this, RfDescriptor::rxLayers)
-            ds.mapTo(this, RfDescriptor::dlBandwidth)
-            ds.mapTo(this, RfDescriptor::ulBandwidth)
+            if (!nrca) {
+                ds.mapTo(this, RfDescriptor::dlBandwidth)
+                ds.mapTo(this, RfDescriptor::ulBandwidth)
+            }
         }
     }
 
     /** Verify every equal-key run, including original rows displaced by a later insertion. */
-    fun checkTable(number: Int, rows: List<List<Int>>, descriptors: List<ByteKey>, mappings: List<Pair<Int, Int>>) {
+    fun checkTable(rows: List<List<Int>>, descriptors: List<ByteKey>, mappings: List<Pair<Int, Int>>) {
         val keys = rows.map { key(it, descriptors, mappings) }
         check(RfCardEndc.inOrder(keys)) { "route field $number is out of order" }
         for (i in keys.indices) {
@@ -41,14 +49,17 @@ internal class RouteOrder(
             rows: List<List<Int>>,
             descriptors: List<ByteKey>,
             mappings: List<Pair<Int, Int>>,
-            endc: Boolean,
+            number: Int,
             sortVariants: Boolean,
         ): RouteOrder {
-            if (sortVariants && descriptors.firstOrNull()?.bytes?.size in RfDescriptor.SIZES) {
-                val order = RouteOrder(endc, true)
+            val size = descriptors.firstOrNull()?.bytes?.size
+            // 10 位元組格式在位移 3 的欄位定義不同。
+            val supported = if (number in RfCardEndc.NRCA_FIELDS) size == RfDescriptor.LEGACY_SIZE else size in RfDescriptor.SIZES
+            if (sortVariants && supported) {
+                val order = RouteOrder(number, true)
                 if (RfCardEndc.inOrder(rows.map { order.key(it, descriptors, mappings) })) return order
             }
-            return RouteOrder(endc, false)
+            return RouteOrder(number, false)
         }
     }
 }

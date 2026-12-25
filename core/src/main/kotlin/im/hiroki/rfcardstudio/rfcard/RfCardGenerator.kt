@@ -523,7 +523,7 @@ object RfCardGenerator {
         }
         val positionOf = HashMap<Int, Pair<Map<Pair<Boolean, Int>, Int>, Int>>() // tag (added?, index) → final index
         val orders = finalRows.keys.associateWith { number ->
-            RouteOrder.forTable(baseRows[number].orEmpty(), descriptors, mappings, endc = false, sortVariants = sortVariants)
+            RouteOrder.forTable(baseRows[number].orEmpty(), descriptors, mappings, number, sortVariants)
         }
         for ((number, added) in appendedRows) {
             val baseCount = baseRows[number]?.size ?: 0
@@ -619,7 +619,7 @@ object RfCardGenerator {
         }
         for ((number, table) in checkRows) {
             val order = orders.getValue(number)
-            order.checkTable(number, table, checkTables.descriptors, checkTables.mappings)
+            order.checkTable(table, checkTables.descriptors, checkTables.mappings)
         }
         for ((m, match) in matches.withIndex()) {
             val row = checkRows.getValue(match.field)[finalRowOf[m]]
@@ -705,7 +705,7 @@ object RfCardGenerator {
                 val built = try {
                     RfCardNrca.add(
                         outRaw, base.raw, raw, cardCmn(base), if (wanted == null) null else RfCardEndc.DEFAULT_NR_BANDS, ulCa,
-                        cache?.endc, card, powerClasses, ownNrca,
+                        cache?.endc, card, powerClasses, ownNrca, sortVariants,
                     )
                 } catch (error: IllegalArgumentException) {
                     skipped[card] = error.message.orEmpty()

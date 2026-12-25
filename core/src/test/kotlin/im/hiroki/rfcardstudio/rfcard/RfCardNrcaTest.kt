@@ -131,6 +131,54 @@ class RfCardNrcaTest {
     }
 
     @Test
+    fun bothPrimaryDirectionsStayReachableAfterMerging0542() {
+        val root = fixtures()
+        val cards = Files.list(root.resolve("mbn-all")).use { files ->
+            files.filter { RfCardPhone.cardOf(it.fileName.toString()) != null }.toList()
+                .associate { RfCardPhone.cardOf(it.fileName.toString())!! to Files.readAllBytes(it) }
+        }
+        val mbn = cards.getValue("0542")
+        val pack = FiveGPack.parse(java.io.File("../app/src/main/assets/${FiveGPack.ASSET}").readText()).cards()
+        val choice = RfCardDonor.choose("0542", mbn, cards, null, scan = Files.readAllBytes(root.resolve("rffe_scan.dat")),
+            ulCa = true, lowerMimo = true, endc = true, nrca = true, fiveGOnly = pack)
+        val built = choice.merged!!.result
+        assertNoFailedNrca(built)
+        val raw = built.raw!!
+        // 還原 1.4.14 的列序，LTE／EN-DC 有細排，NR-CA 只按頻段排。
+        val donors = choice.ranked.filter { it.result.accepted }.map { it.card to cards.getValue(it.card) }
+        val coarse = RfCardGenerator.generate(mbn, donors, null, true, true, true, nrca = true,
+            fiveGOnly = pack.toSortedMap().toList(), sortVariants = false).raw!!
+        val release = restoreRouteOrder(coarse, raw, RfCardEndc.NRCA_FIELDS)
+        assertEquals("852fb88b84bb455c79361685ce5483852b3eedd34c0c33555973ab844ad544a3", sha256Hex(RfCardSubband.efsOf(release)))
+        assertEquals(302, RouteReplay.nrMisses(RfCardEndc.Card(release)).size)
+        val card = RfCardEndc.Card(raw)
+        val missed = RouteReplay.nrMisses(card)
+        val pair = missed.filter { (field, i) ->
+            card.components(card.rows.getValue(field)[i]).map { it.band }.toSet() == setOf(1, 78)
+        }
+        println("NR-CA unreachable rows: ${missed.size}, n1+n78: ${pair.size}")
+        assertTrue("n1+n78: $pair", pair.isEmpty())
+        assertTrue(missed.take(8).toString(), missed.isEmpty())
+        val original = readCard(mbn)
+        assertNull(nrcaProblem(original.raw, raw))
+        assertEquals(emptyList<String>(), receiverClashes(original.raw, raw, cardCmn(original)))
+        val rows = card.rows.getValue(70)
+        val rrc = RfCardEndc.Rrc(field(protobufFields(raw), 7).valueBytes, RfCardEndc.NRCA_RRC)
+        for (bands in listOf(listOf(78, 1), listOf(1, 78))) {
+            // 原廠第 13、15 筆只有一路上行，第 11 筆可用任一頻段當主載波。
+            for (record in listOf(if (bands.first() == 78) 15 else 13, 11)) {
+                val groups = rrc.record(record).first
+                val primary = groups.indexOfFirst { RfCardEndc.bgGet(it, "band") == bands.first() }
+                val index = RfCardNrca.foundRow(rows, card.descriptors, card.mappings, groups, primary)!!
+                val cs = card.components(rows[index])
+                assertEquals(bands, cs.map { it.band })
+                assertEquals(if (record == 11) 1 else 0, RfDescriptor.ulClass(cs.last().descriptor.bytes))
+                assertEquals(record == 11, resourceShape(cs.last().resources.single()).second > 0)
+            }
+        }
+    }
+
+    @Test
     fun everyStockRecordIsServedAtItsSearchKey() {
         // The model the step builds on (res_nrca.py): on every card of the OnePlus 13, every NR-CA record with a DL in
         // every band group finds, for each band group with UL as PCell, a row that serves it where the search looks.
@@ -141,6 +189,7 @@ class RfCardNrcaTest {
             val raw = runCatching { readCard(Files.readAllBytes(folder.resolve(name))).raw }.getOrNull() ?: continue
             if (!RfCardNrca.hasNrca(raw)) continue
             val card = RfCardEndc.Card(raw)
+            assertEquals(name, emptyList<Pair<Int, Int>>(), RouteReplay.nrMisses(card))
             val rrc = RfCardEndc.Rrc(field(protobufFields(raw), 7).valueBytes, RfCardEndc.NRCA_RRC)
             for (k in rrc.refs.indices) {
                 val bgs = rrc.record(k).first

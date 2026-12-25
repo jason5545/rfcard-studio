@@ -4,6 +4,7 @@ import im.hiroki.rfcardstudio.rfcard.RouteReplay.Carrier
 import java.io.File
 import java.util.zip.ZipFile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -135,6 +136,11 @@ class RouteReplayTest {
             assertNoFailedNrca(result)
         }
         assertOnlyRouteOrderChanged(previous.raw!!, current.raw!!)
+        val oldNr = RouteReplay.nrMisses(RfCardEndc.Card(previous.raw))
+        val newNr = RouteReplay.nrMisses(RfCardEndc.Card(current.raw))
+        println("NR-CA rows missed (12-byte layout): ${oldNr.size} -> ${newNr.size}")
+        assertTrue(newNr.take(8).toString(), newNr.isEmpty())
+        assertNull(nrcaProblem(original.raw, current.raw))
         val oldHash = sha256Hex(previous.efsRes!!)
         val newHash = sha256Hex(current.efsRes!!)
         val old = report("$id $oldHash", previous.raw)
@@ -145,7 +151,8 @@ class RouteReplayTest {
         val summary = current.summary!!
         println("LTE ${summary.lteAfter}, EN-DC ${summary.endc?.endcAfter}, NR-CA ${summary.nrca?.nrcaAfter}")
         if (oldHash == "7fcc9b515953f6fd87a2e26dc59df7035507c50072c73b12d39ad11019ed0287") {
-            assertEquals("7f1ad11f0e45027a37a9a012f90c0870814bf3cfa99731de1226ebc016f40675", newHash)
+            val release = restoreRouteOrder(previous.raw, current.raw, RfCardEndc.NRCA_FIELDS)
+            assertEquals("7f1ad11f0e45027a37a9a012f90c0870814bf3cfa99731de1226ebc016f40675", sha256Hex(RfCardSubband.efsOf(release)))
             // Keep counterexamples too. In particular 41C+n78 already works in this file.
             fun counts(rows: List<RouteReplay.Probe>) = requests.map { request ->
                 val matches = candidates(rows, request)

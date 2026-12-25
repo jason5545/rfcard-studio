@@ -31,6 +31,7 @@ class FiveGPackTest {
         for ((card, raw) in pack.cards()) {
             assertFalse(card, RfCardMbn.isMbn(raw))
             val routes = RfCardEndc.Card(raw)
+            assertEquals(card, emptyList<Pair<Int, Int>>(), RouteReplay.nrMisses(routes))
             assertTrue(card, routes.rows.values.flatten().all { row -> routes.components(row).size == row.size - 1 })
             assertEquals(card, RfCardEndc.endcCount(raw), RfCardEndc.recordNames(raw).size)
             assertTrue(card, RfCardNrca.nrcaCount(raw) > 0)

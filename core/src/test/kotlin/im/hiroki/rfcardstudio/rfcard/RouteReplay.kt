@@ -92,6 +92,21 @@ internal object RouteReplay {
         return total to inversions
     }
 
+    /** 直接從輸出讀出 12 位元組的 NR-CA 描述子，不沿用產生器的排序判斷。
+     * 同一筆 RRC 紀錄可能有多列可用，漏掉其中一列也可能找得到其他列。 */
+    fun nrMisses(card: RfCardEndc.Card): List<Pair<Int, Int>> = buildList {
+        if (card.descriptors.firstOrNull()?.bytes?.size != 12) return@buildList
+        for (number in RfCardEndc.NRCA_FIELDS) {
+            val keys = card.rows[number].orEmpty().map { row ->
+                val ds = row.dropLast(1).map { card.descriptors[card.mappings[it].first].bytes }
+                ds.map { u16le(it, 0) ushr 2 } + ds.map { it[3].toInt() and 7 } +
+                    ds.map { it[10].toInt() and 255 } + ds.map { it[11].toInt() and 255 } +
+                    ds.map { (it[2].toInt() and 255) ushr 3 }
+            }
+            for (i in misses(keys)) add(number to i)
+        }
+    }
+
     /** Unmodelled stock records (e.g. class B) are not evidence for or against a search miss. */
     private fun witnesses(raw: ByteArray, card: RfCardEndc.Card): Map<Pair<Int, Int>, List<Int>> {
         val out = mutableMapOf<Pair<Int, Int>, MutableList<Int>>()
@@ -157,19 +172,24 @@ internal object RouteReplay {
     }
 }
 
-// Put the old rows back after comparing multisets. All remaining bytes, including the
-// entire RRC, NR-CA, descriptors, mappings and resource lists, must be identical.
-internal fun assertOnlyRouteOrderChanged(before: ByteArray, after: ByteArray) {
+// 單獨還原 NR-CA 列序，讓 LTE／EN-DC 回歸測試仍可對照 1.4.14 的雜湊。
+internal fun restoreRouteOrder(before: ByteArray, after: ByteArray, fields: List<Int>): ByteArray {
     val a = RfCardEndc.Card(before)
     val b = RfCardEndc.Card(after)
     assertEquals(a.rows.keys, b.rows.keys)
     val replacements = mutableMapOf<Int, Any>()
-    for (number in RfCardEndc.LTE_FIELDS + RfCardEndc.ENDC_FIELDS) {
+    for (number in fields) {
         val rows = a.rows[number] ?: continue
         assertEquals("field $number", rows.groupingBy { it }.eachCount(), b.rows.getValue(number).groupingBy { it }.eachCount())
         replacements[number] = field(protobufFields(a.field5), number).valueBytes
     }
-    assertArrayEquals(before, replaceFields(after, mapOf(5 to replaceFields(b.field5, replacements))))
+    return replaceFields(after, mapOf(5 to replaceFields(b.field5, replacements)))
+}
+
+// 每一列的內容和出現次數相同，還原順序後再比對整份 RES。
+internal fun assertOnlyRouteOrderChanged(before: ByteArray, after: ByteArray) {
+    val fields = RfCardEndc.LTE_FIELDS + RfCardEndc.ENDC_FIELDS + RfCardEndc.NRCA_FIELDS
+    assertArrayEquals(before, restoreRouteOrder(before, after, fields))
 }
 
 /** Retain the historical Python hash and row indices, and verify the current output against it. */

@@ -103,8 +103,11 @@ class CardSetVerifyTest {
             .takeIf { it.isNotEmpty() }
             ?.let { "${it.size} rows break the receiver rules: ${it.take(3).joinToString("; ")}" }
             ?: nrcaProblem(baseRaw, result.raw!!)
-            ?: if (sortVariants) RouteReplay.probe(result.raw, matchRecords = false)
-                .firstOrNull { it.missed.isNotEmpty() }?.let { "unreachable route: $it" } else null
+            ?: if (sortVariants) {
+                RouteReplay.probe(result.raw, matchRecords = false)
+                    .firstOrNull { it.missed.isNotEmpty() }?.let { "unreachable route: $it" }
+                    ?: RouteReplay.nrMisses(RfCardEndc.Card(result.raw)).firstOrNull()?.let { "unreachable NR-CA route: $it" }
+            } else null
 
     private fun generate(
         base: ByteArray,

@@ -9,7 +9,8 @@ import im.hiroki.rfcardstudio.rfcard.RfCardEndc.maxLayers
 
 /**
  * Adds NR-CA (SA carrier aggregation) combos to an RF card's RES, each route translated from a donor card. Ported from
- * qcom-rfcard-efs-override (GPL-3.0) tools/res_nrca.py add_nrca; the output is byte for byte the same.
+ * qcom-rfcard-efs-override (GPL-3.0) tools/res_nrca.py add_nrca.
+ * 比對舊版 Python 的產出時，關閉同頻段內的排序。
  *
  * RES field 5 keeps the NR-CA route tables next to the LTE and EN-DC ones: field 68 / 70 / 72 / 74 / 76 for 1–5
  * components, a contiguous component (n78C, n78D, n41C) being one component whose resources are a 5.65 / 5.66 list.
@@ -21,15 +22,15 @@ import im.hiroki.rfcardstudio.rfcard.RfCardEndc.maxLayers
  * finds a component of its band and DL class with at least its DL bandwidth and layers (and UL with at least its UL
  * bandwidth when it carries UL). Rows are sorted by the band of each component in row order, and every stock record
  * of 137 cards, for every band group with UL as PCell, is served at the search key PCell, UL SCells by band, DL SCells
- * by band ([searchKey]), but for 38 SUL records (no route at all) and two of the OnePlus 16. So the modem looks a
- * configuration up by that key and takes the first row of the run that serves it ([foundRow]).
+ * by band ([searchKey]), but for 38 SUL records (no route at all) and two of the OnePlus 16.
+ * [foundRow] 模擬逐列檢查同一組頻段的路由。數據機實際用哪些欄位查表仍待確認。
  *
  * A donor record the base lacks goes in when, for every band group with UL as PCell, the donor has a serving row (one
  * record of OnePlus 16 card 0660, N1A + N78C with UL on both, has none with n1 as PCell, and is left out) and the first
  * such row of the donor's run translates to the base card's resources and passes the base's checks
  * ([RfCardEndc.Translator]: receivers and RX PLLs, receive chains, LNA inputs, antenna switch states, stock path pairs,
- * two carriers of one band on the same receivers and PLL or none in common, contiguous carriers apart). The row goes
- * at the end of its run, after the base's own rows; a row with descriptors the base table holds is not added again.
+ * two carriers of one band on the same receivers and PLL or none in common, contiguous carriers apart).
+ * 新列插在 [RouteOrder] 同鍵區間的末端。表裡已有相同描述子時不再加入。
  */
 object RfCardNrca {
 
@@ -155,7 +156,7 @@ object RfCardNrca {
         return best!!.second
     }
 
-    /** The row the modem's search finds for [bgs] with [pcell] as PCell, or null (res_nrca.py found_row). */
+    /** 以 [pcell] 為主載波，從同頻段列中找出第一條能服務 [bgs] 的路由（res_nrca.py found_row）。 */
     internal fun foundRow(table: List<List<Int>>, descriptors: List<ByteKey>, mappings: List<Pair<Int, Int>>, bgs: List<ByteKey>, pcell: Int): Int? {
         val keys = table.map { rowBandKey(it, descriptors, mappings) }
         val key = searchKey(bgs, pcell)
@@ -291,6 +292,7 @@ object RfCardNrca {
         donorCard: String = "",
         ownPowerClasses: Set<Int>? = null,
         own: RfCardEndc.Own? = null,
+        sortVariants: Boolean = true,
     ): Pair<ByteArray, Summary> {
         if (!hasNrca(raw)) throw IllegalArgumentException(NO_NRCA)
         if (!hasNrca(donorRaw)) throw IllegalArgumentException(NO_DONOR_NRCA)
@@ -383,11 +385,12 @@ object RfCardNrca {
         if (planned.isEmpty()) return raw to Summary(rrc.refs.size, 0, rrc.refs.size, emptyMap(), dropped)
 
         // Route side.
-        for (number in RfCardEndc.NRCA_FIELDS) {
+        val orders = RfCardEndc.NRCA_FIELDS.associateWith { number ->
             val table = card.rows[number] ?: emptyList()
             check(RfCardEndc.inOrder(table.map { rowBandKey(it, card.descriptors, card.mappings) })) {
                 "base NR-CA field $number is not in band order; cannot insert rows into it"
             }
+            RouteOrder.forTable(table, card.descriptors, card.mappings, number, sortVariants)
         }
         val builder = RfCardEndc.RouteBuilder(card)
         val held = HashMap<Int, HashSet<List<ByteKey>>>()
@@ -403,7 +406,7 @@ object RfCardNrca {
                     need.status = "existing"
                     continue
                 }
-                need.row = builder.addRow(plan.field, need.descriptors, need.resources, need.terminator, ::rowBandKey)
+                need.row = builder.addRow(plan.field, need.descriptors, need.resources, need.terminator, orders.getValue(plan.field)::key)
                 need.status = "added"
                 set.add(need.descriptors)
                 addedRows.add(plan.field to need)
@@ -460,7 +463,7 @@ object RfCardNrca {
         for (number in RfCardEndc.LTE_FIELDS + RfCardEndc.ENDC_FIELDS) check(checkCard.rows[number] == card.rows[number]) { "route field $number changed" }
         for (number in RfCardEndc.NRCA_FIELDS) {
             val table = checkCard.rows[number] ?: emptyList()
-            check(RfCardEndc.inOrder(table.map { rowBandKey(it, checkCard.descriptors, checkCard.mappings) })) { "NR-CA field $number is out of band order" }
+            orders.getValue(number).checkTable(table, checkCard.descriptors, checkCard.mappings)
             val counts = HashMap<List<ByteKey>, Int>()
             for (row in table) {
                 val ds = row.dropLast(1).map { checkCard.descriptors[checkCard.mappings[it].first] }

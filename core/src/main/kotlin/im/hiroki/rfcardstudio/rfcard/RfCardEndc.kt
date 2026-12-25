@@ -1404,7 +1404,7 @@ object RfCardEndc {
 
         val orders = ENDC_FIELDS.associateWith { number ->
             val table = card.rows[number].orEmpty()
-            val order = RouteOrder.forTable(table, card.descriptors, card.mappings, endc = true, sortVariants = sortVariants)
+            val order = RouteOrder.forTable(table, card.descriptors, card.mappings, number, sortVariants)
             check(inOrder(table.map { order.key(it, card.descriptors, card.mappings) })) { "base EN-DC field $number is not in order; cannot insert rows into it" }
             order
         }
@@ -1464,7 +1464,7 @@ object RfCardEndc {
         builder.checkOriginal(checkCard)
         for (number in LTE_FIELDS + NRCA_FIELDS) check(checkCard.rows[number] == card.rows[number]) { "route field $number changed" }
         for ((number, order) in orders) {
-            order.checkTable(number, checkCard.rows[number].orEmpty(), checkCard.descriptors, checkCard.mappings)
+            order.checkTable(checkCard.rows[number].orEmpty(), checkCard.descriptors, checkCard.mappings)
         }
         check(rrc.refs.indices.map { checkRrc.record(it) } == baseRecords) { "original EN-DC records changed" }
         protobufFields(rrcRaw).zip(protobufFields(newRrc)).forEach { (old, new) ->
