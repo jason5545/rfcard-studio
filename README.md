@@ -84,6 +84,7 @@ China hardware on the international ROM (CPH2653). Every version below was check
 - 1.4.12: a new resource no longer names one LNA input twice (the OnePlus 15's B7, below). 0542's build is byte for byte that of 1.4.11. With an international card as the phone's own it is not: 0550 with 0680 as a source had B28 at four antennas on paths 119, 120, 119, 120, in 42 rows.
 - 1.4.13: a path of another card that 0542 has as it is (the same number, bands and devices, setting for setting) is used as that card uses it, also where 0542's own rows never use it (below, the Ace 6T). 0541 then gives six B39 combos: 761 → 767 LTE CA.
 - 1.4.14: the LTE CA and EN-DC routes within each band tuple are sorted in the order the stock cards keep. The combos are the same as 1.4.13's.
+- 1.4.15: new NR-CA routes also follow the order of the stock cards. With the built-in 5G combos enabled, 0542 gains a second single-carrier route for two uplink layers on each of n1, n3 and n40. Counts stay at 767 LTE CA, 530 EN-DC and 1,998 NR-CA combos. [How the routes were checked](docs/route-replay.md#單載波的第二列)
 
 ### OnePlus 15
 
@@ -119,7 +120,7 @@ On OxygenOS 17 (CPH2747_17.0.1.203) and another network, a second one's modem cr
 
 Checked offline means: with the RF cards from the official firmware (PLK110_17.0.2.301, PLR110_16.0.10.500, and PYB110
 with modem MPSS.KI.1.0-02874.5; the OnePlus 13's from CPH2653; myron's from xiaomi.eu OS3.0.310.0), each card in turn as the phone's own and every other card as a source, alone and
-merged. Every build passes the app's checks, and the app's files are byte for byte those of the Python tools. Apart
+merged. The app checks each build. A separate test reproduces the historical Python output for byte comparisons. Apart
 from the OnePlus 13 and the OnePlus 15 above, nothing was written to a phone, so whether the modem there takes the files
 is not known yet. The China cards end up with fewer
 combos than the same phone's international cards ship with (0542: 783 against 1,445 on 0550), so the modem has
@@ -204,7 +205,8 @@ The app is in English, 繁體中文, 简体中文 and 日本語, and has no perm
 
 [docs/rf-card-override.md](docs/rf-card-override.md) describes the files, the checks every route passes, and how the
 source cards are merged. The generator is a Kotlin port of
-[qcom-rfcard-efs-override](https://github.com/jason5545/qcom-rfcard-efs-override), byte for byte the same output.
+[qcom-rfcard-efs-override](https://github.com/jason5545/qcom-rfcard-efs-override).
+See [route verification](docs/route-replay.md) for the changes to route ordering and single-carrier pairs.
 
 | Path | Contents |
 |---|---|
