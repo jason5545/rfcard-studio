@@ -101,17 +101,27 @@ class RouteReplayTest {
             var total = 0
             var nrRows = 0
             var nrInversions = 0
+            var checkedNrRows = 0
+            var threeBitMisses = 0
+            var twoBitMisses = 0
             for ((id, mbn) in stock) {
                 val raw = readCard(mbn).raw
                 val (n, inversions) = RouteReplay.nrControl(raw)
                 nrRows += n
                 nrInversions += inversions
+                val card = RfCardEndc.Card(raw)
+                if (card.descriptors.firstOrNull()?.bytes?.size == 12) checkedNrRows += n
+                threeBitMisses += RouteReplay.nrMisses(card, includeBit2 = true).size
+                val nrMisses = RouteReplay.nrMisses(card)
+                twoBitMisses += nrMisses.size
+                assertTrue("$id NR-CA: ${nrMisses.take(3)}", nrMisses.isEmpty())
                 val rows = RouteReplay.probe(raw, matchRecords = false)
                 val missed = rows.filter { it.missed.isNotEmpty() }
                 assertTrue("$id: ${missed.take(3)}", missed.isEmpty())
                 total += rows.size
             }
-            println("${File(path).name}: ${stock.size} stock cards, $total rows, NR control $nrInversions inversions / $nrRows rows")
+            println("${File(path).name}: ${stock.size} stock cards, $total rows, NR control $nrInversions inversions / $nrRows rows, " +
+                "$checkedNrRows 12-byte NR-CA rows, lookup misses (3 bits / 2 bits): $threeBitMisses / $twoBitMisses")
         }
     }
 

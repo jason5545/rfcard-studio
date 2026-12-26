@@ -92,14 +92,15 @@ internal object RouteReplay {
         return total to inversions
     }
 
-    /** 直接從輸出讀出 12 位元組的 NR-CA 描述子，不沿用產生器的排序判斷。
+    /** 直接讀取輸出的 12 位元組描述子。[includeBit2] 保留低三位假設作為對照。
      * 同一筆 RRC 紀錄可能有多列可用，漏掉其中一列也可能找得到其他列。 */
-    fun nrMisses(card: RfCardEndc.Card): List<Pair<Int, Int>> = buildList {
+    fun nrMisses(card: RfCardEndc.Card, includeBit2: Boolean = false): List<Pair<Int, Int>> = buildList {
         if (card.descriptors.firstOrNull()?.bytes?.size != 12) return@buildList
+        val mask = if (includeBit2) 7 else 3
         for (number in RfCardEndc.NRCA_FIELDS) {
             val keys = card.rows[number].orEmpty().map { row ->
                 val ds = row.dropLast(1).map { card.descriptors[card.mappings[it].first].bytes }
-                ds.map { u16le(it, 0) ushr 2 } + ds.map { it[3].toInt() and 7 } +
+                ds.map { u16le(it, 0) ushr 2 } + ds.map { it[3].toInt() and mask } +
                     ds.map { it[10].toInt() and 255 } + ds.map { it[11].toInt() and 255 } +
                     ds.map { (it[2].toInt() and 255) ushr 3 }
             }

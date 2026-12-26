@@ -18,8 +18,8 @@ internal class RouteOrder private constructor(
             if (endc) add(ds.count { RfDescriptor.tech(it) == RfCardEndc.NR_TECH })
             ds.mapTo(this, RfDescriptor::band)
             if (nrca) {
-                // 12 位元組格式先比位移 3 的低三位。原廠卡裡這個值和上行旗標、發射路徑數都不完全相符。
-                ds.mapTo(this) { it[3].toInt() and 7 }
+                // 12 位元組格式只比位移 3 的低兩位。PLR110 的 0x0c 和 0x08 同級，再依後續欄位排序。
+                ds.mapTo(this) { it[3].toInt() and 3 }
                 ds.mapTo(this, RfDescriptor::ulClass)
             } else if (!endc) {
                 add(ds.count { RfDescriptor.ulClass(it) != 0 })

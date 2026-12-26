@@ -87,6 +87,26 @@ class RouteOrderTest {
     }
 
     @Test
+    fun n66WithTwoN2CarriersKeepsTheStockRunSearchable() {
+        fun nr(band: Int, tag: Int, layers: Int, ul: Int = 0) =
+            descriptor(band, layers, ul = ul, nr = true).also { it.bytes[3] = tag.toByte() }
+        // PLR110 原廠 0602、0603、0604 的 5.74，從 0 起算第 245、246 列。
+        val ds = listOf(nr(66, 9, 2, 1), nr(2, 9, 2, 1), nr(2, 12, 2), nr(2, 8, 4),
+            nr(66, 12, 2), nr(2, 8, 2), nr(66, 10, 2, 1))
+        val mappings = ds.indices.map { it to 0 }
+        val stock = listOf(listOf(0, 1, 2, 4, 8191), listOf(0, 1, 3, 4, 8191))
+        val order = RouteOrder.forTable(stock, ds, mappings, 74, true)
+        fun key(row: List<Int>) = order.key(row, ds, mappings)
+        val keys = stock.map(::key)
+        // 若第三個載波按 12 & 7 和 8 & 7 排，這兩列會逆序，整張表會退回只比頻段。
+        assertEquals(listOf(66, 2, 2, 66, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2), keys[0])
+        assertEquals(1, lowerBound(keys, keys[1]))
+        assertEquals(keys[0], key(listOf(0, 1, 5, 4, 8191)))
+        assertEquals(2, lowerBound(keys, key(listOf(6, 1, 2, 4, 8191))))
+        order.checkTable(stock, ds, mappings)
+    }
+
+    @Test
     fun nrClassAndLayerTiesKeepTheirOrderAndKiStaysBandOnly() {
         fun keys(ds: List<ByteKey>): List<List<Int>> {
             val mappings = ds.indices.map { it to 0 }
