@@ -69,6 +69,14 @@ The table compares the number of records on the stock card and in the override. 
 | realme Neo8 | SM8845 | Yes, override read back | 0703 | 54 → 283 | 0 → 0 | 57 → 742 |
 | POCO F8 Ultra / Redmi K90 Pro Max | SM8850 | No | 1315 (1.4.2) | 1378 → 2240 | 1771 → 2002 | 817 → 1411 |
 
+> [!IMPORTANT]
+> **If you need 5G NSA, I'd skip the China-market OnePlus Ace 6T (PLR110) and the realme Neo8 (RMX8899).**
+> The two phones come from different OPPO sub-brands and use the same Snapdragon 8 Gen 5 chip.
+> The testers' Ace 6T and Neo8 loaded cards `0355` and [`0703`](#realme-neo8), respectively. Both cards have [a single transmit chain](docs/rf-card-override.md#why-the-ace-6t-gets-no-en-dc),
+> so RFCard Studio can't add the LTE and NR dual connectivity (EN-DC) that 5G NSA requires. If your carrier only
+> offers 5G in NSA mode in your area, these phones stay on 4G. The extra NR-CA combinations in the table are for
+> standalone 5G (SA).
+
 ### OnePlus 13
 
 China hardware on the international ROM (CPH2653). Every version below was checked offline on all 43 cards.
@@ -119,6 +127,11 @@ A tester saved a report with 1.4.15 on a realme Neo8 (RMX8899, Android 17, firmw
 The app read the override for card 0703 from the modem’s file system. The CMN matched the stock file. All 49 paths
 that use an envelope tracker point to the same output. The EN-DC count stayed at zero.
 
+**The Ace 6T firmware includes the same CMN file the Neo8 uses.** The tester's Ace 6T loaded card `0355`,
+but firmware `PLR110_16.0.10.500` also ships with `0703`. We extracted `0703_0_cmn.dat` from `rf_config_0703_0_0.mbn`
+and converted it to the modem's EFS format. All 9,260 bytes matched the stock CMN read from the Neo8, as did all
+75,059 bytes after decompression.
+
 The override added 229 LTE CA records and 685 NR-CA records. One of the new LTE combinations is B8 + B3 + B3.
 An offline check found a matching route for every added record. The report captures only the connection at the
 time it was saved. Both SIMs were on LTE B8 (5 MHz) without carrier aggregation.
@@ -132,8 +145,8 @@ time it was saved. Both SIMs were on LTE B8 (5 MHz) without carrier aggregation.
 Checked offline means: with the RF cards from the official firmware (PLK110_17.0.2.301, PLR110_16.0.10.500, and PYB110
 with modem MPSS.KI.1.0-02874.5; the OnePlus 13's from CPH2653; myron's from xiaomi.eu OS3.0.310.0), each card in turn as the phone's own and every other card as a source, alone and
 merged. The app checks each build. A separate test reproduces the historical Python output for byte comparisons.
-The OnePlus 15R / Ace 6T, OnePlus 16 and POCO results come from offline tests only. For the realme Neo8, the
-offline check used only the override from the phone report.
+The OnePlus 15R / Ace 6T, OnePlus 16 and POCO results come from offline tests only. The realme Neo8 counts come
+from the phone report. We checked the routes in the attached override.
 
 The China cards end up with fewer
 combos than the same phone's international cards ship with (0542: 767 against 1,445 on 0550), so the modem has
