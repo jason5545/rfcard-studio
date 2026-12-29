@@ -1100,10 +1100,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         DiagnosticReport.kernelLines().ifEmpty { listOf("none") }.forEach { appendLine("  $it") }
         appendLine()
         appendLine("OPLUS record of modem crashes, the last forty:")
-        DiagnosticReport.history().takeLast(40).let { rows ->
-            if (rows.isEmpty()) appendLine("  none, or not kept on this firmware")
-            rows.forEach { appendLine("  ${DiagnosticReport.time(it.at)}  ${it.reason}") }
-        }
+        DiagnosticReport.history().lines().forEach { appendLine("  $it") }
         appendLine()
         appendLine("Networks (SIM operators ${PhoneHardware.property("gsm.sim.operator.numeric") ?: "?"}, registered on ${PhoneHardware.property("gsm.operator.numeric") ?: "?"}, ${PhoneHardware.property("gsm.network.type") ?: "?"}):")
         DiagnosticReport.radio().ifEmpty { listOf("not read") }.forEach { appendLine("  $it") }

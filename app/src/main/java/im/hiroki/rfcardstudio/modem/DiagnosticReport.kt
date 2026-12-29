@@ -7,6 +7,9 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 import java.util.zip.ZipEntry
@@ -22,7 +25,7 @@ object DiagnosticReport {
     class Saved(val name: String, val uri: Uri)
 
     /** When (milliseconds since 1970) and why the modem crashed, by OPLUS's record. */
-    class Past(val at: Long, val reason: String) {
+    data class Past(val at: Long, val reason: String) {
         val injected get() = "injected" in reason || "err_inject" in reason
     }
 
@@ -34,17 +37,54 @@ object DiagnosticReport {
     private const val HISTORY =
         "grep -a -o -E '[0-9]{13}[^{]{0,120}053700\\{[^}]*ModemReason[^}]*\\}' /data/persist_log/stamp/stamp.db 2>/dev/null"
 
-    private val ROW = Regex("""^(\d{13}).*?053700\{.*?"ModemReason":"((?:[^"\\]|\\.)*)"""")
+    private val ROW = Regex("""^([^{]+?)053700\{.*?"ModemReason":"((?:[^"\\]|\\.)*)"""")
+    private val HEADER_DIGITS = Regex("[0-9]{21,}")
+    private val OFFSETS = listOf(ZoneOffset.UTC, ZoneOffset.ofHours(-12), ZoneOffset.ofHours(14))
 
-    fun parseHistory(out: String): List<Past> = out.lines().mapNotNull { line ->
-        val (at, reason) = ROW.find(line.trim())?.destructured ?: return@mapNotNull null
-        // JSON's escapes, of which the record uses the slash's and the quote's.
-        val plain = reason.replace("\\/", "/").replace("\\\"", "\"")
-        Past(at.toLong(), plain.substringAfter("cause:", plain))
-    }.sortedBy { it.at }
+    // grep 可能讀到前一列，或把 SQLite 標頭末尾的數字算進時間戳。從最靠近事件的
+    // 一串數字往回找，用緊接在 13 位毫秒值後面的 yyyyMMdd 核對，韌體名稱也可能以數字開頭。
+    private fun eventTime(header: String): Long? {
+        val digits = HEADER_DIGITS.findAll(header).lastOrNull()?.value ?: return null
+        for (start in digits.length - 21 downTo 0) {
+            val millis = digits.substring(start, start + 13).toLong()
+            val day = digits.substring(start + 13, start + 21)
+            val instant = Instant.ofEpochMilli(millis)
+            // 手機可能已換時區。UTC 和兩端的時差涵蓋當時所有可能的日期。
+            if (OFFSETS.any { instant.atOffset(it).toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE) == day }) {
+                return millis
+            }
+        }
+        return null
+    }
+
+    class History(val events: List<Past>, val undated: Int) {
+        fun lines(): List<String> = buildList {
+            if (events.isEmpty() && undated == 0) add("none, or not kept on this firmware")
+            for (event in events.takeLast(40)) add("${time(event.at)}  ${event.reason}")
+            if (undated > 0) add("Records with unreadable timestamps (excluded from the list): $undated")
+        }
+    }
+
+    fun parseHistory(out: String): History {
+        // 直接掃描 SQLite 檔案時，同一列可能留在多個位置。
+        val events = linkedSetOf<Past>()
+        var undated = 0
+        for (line in out.lineSequence()) {
+            val (header, reason) = ROW.find(line.trim())?.destructured ?: continue
+            val at = eventTime(header)
+            if (at == null) {
+                undated++
+                continue
+            }
+            // JSON 的斜線和引號跳脫字元。
+            val plain = reason.replace("\\/", "/").replace("\\\"", "\"")
+            events.add(Past(at, plain.substringAfter("cause:", plain)))
+        }
+        return History(events.sortedBy { it.at }, undated)
+    }
 
     /** Empty where the record is not there or cannot be read. Blocking. */
-    fun history(): List<Past> = runCatching { parseHistory(RootShell.run(HISTORY).out) }.getOrDefault(emptyList())
+    fun history(): History = runCatching { parseHistory(RootShell.run(HISTORY).out) }.getOrDefault(History(emptyList(), 0))
 
     /** The kernel's lines on crashed processors, as they are ([ModemCrashes.PROBE]), the last sixty. Blocking. */
     fun kernelLines(): List<String> = runCatching {

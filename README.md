@@ -16,12 +16,12 @@ finds the combos your card lacks, keeps only those your hardware has the paths f
 modem looks first. The modem's own file is never touched: remove the override and everything is as it was.
 
 It takes every combo the other cards have, LTE CA, uplink CA and EN-DC alike, wherever in the world they are used,
-and lowers a band to two antennas where four do not fit. On a OnePlus 13 (card 0542) that is 132 → 783 LTE CA and
+and lowers a band to two antennas where four do not fit. On a OnePlus 13 (card 0542) that is 132 → 767 LTE CA and
 64 → 434 EN-DC combos.
 
 > [!WARNING]
-> Written to two phones so far: a OnePlus 13 with RF card 0542, and a China OnePlus 15 running the international ROM
-> (CPH2747) with card 0305. A bad override can leave the phone without signal until
+> The app has read back overrides on the OnePlus 13 (0542), the China OnePlus 15 running the international ROM
+> (CPH2747, card 0305) and the realme Neo8 (0703). A bad override can leave the phone without signal until
 > you remove it, which works from the app without signal. Let the app back up the modem partitions first. Whether a
 > network uses the added combos is up to the carrier.
 >
@@ -58,14 +58,15 @@ explained yet, that is open work, not a settled limit of the hardware.
 
 ## Phones
 
-Counts are the phone's own card before → after, built by 1.4.15 for the OnePlus phones and 1.4.2 for the POCO from the firmware named below, without the built-in 5G combos.
+The table compares the number of records on the stock card and in the override. Different antenna and uplink configurations count separately. The OnePlus builds used 1.4.15 and the POCO build used 1.4.2, all without the built-in 5G combos. The realme counts come from a 1.4.15 report from the phone.
 
 | Phone | Chip | Written to a phone | Card | LTE CA | EN-DC | NR-CA |
 |---|---|---|---|---|---|---|
 | OnePlus 13 | SM8750 | Yes, runs normally | 0542 | 132 → 767 | 64 → 434 | 66 → 1679 |
-| OnePlus 15 | SM8850 | Yes on the international ROM; China ROM: n41 open | 0305 | 139 → 1196 | 76 → 588 | 113 → 1500 |
-| OnePlus 15R / Ace 6T | SM8850 | No | 0355 (China) | 76 → 429 | 0 → 0 | 59 → 604 |
+| OnePlus 15 | SM8850 | Yes, international ROM | 0305 | 139 → 1196 | 76 → 588 | 113 → 1500 |
+| OnePlus 15R / Ace 6T | SM8845 | No | 0355 (China) | 76 → 429 | 0 → 0 | 59 → 604 |
 | OnePlus 16 | SM8975 | No | 0601 | 157 → 435 | 82 → 585 | 133 → 599 |
+| realme Neo8 | SM8845 | Yes, override read back | 0703 | 54 → 283 | 0 → 0 | 57 → 742 |
 | POCO F8 Ultra / Redmi K90 Pro Max | SM8850 | No | 1315 (1.4.2) | 1378 → 2240 | 1771 → 2002 | 817 → 1411 |
 
 ### OnePlus 13
@@ -92,7 +93,7 @@ China hardware on the international ROM (CPH2653). Every version below was check
 
 On OxygenOS 17 (CPH2747_17.0.1.203) and another network, a second one's modem crashed within minutes of a write with 1.4.11: `trm_rf_alloc.cpp:2441`, bands 0x41 (B1 + B7), and once 0x5 (B1 + B3). 0305 has B7 on two antennas: two sets of paths (290 / 291 / 660 / 661 and 300 / 301 / 662 / 663) on the same two LNA inputs. Up to 1.4.11 a build joined the two sets into B7 at four antennas, in 151 rows, which no row of stock 0305 does. 1.4.12 leaves such a resource out, so B7 stays at two antennas: 1307 → 1196 LTE CA records with all 336 band combos kept, EN-DC and NR-CA as before. Found and fixed by boy12hoody ([#1](https://github.com/jason5545/rfcard-studio/pull/1)). On that phone 1.4.12 ran 22 minutes without a crash on Beeline, then crashed the modem 5 times in about 2.5 minutes on Ucell. 1.4.14 keeps every combo and sorts the LTE CA and EN-DC routes within each band tuple in the order the stock cards keep. The same phone ran it without a crash for 30 minutes on Ucell, 25 on Uzmobile and 15 on Beeline ([docs/route-replay.md](docs/route-replay.md)). "Find combos" also ran out of memory there (60 cards, a 256 MB heap); 1.4.12 asks for the large heap (512 MB on that phone) and builds fewer cards at once. Where the heap stays at 256 MB it may still run out.
 
-**China ROM (PLK110) on China Mobile SA: n41 open.**
+**Tests on n41 with the China ROM (PLK110) on China Mobile SA**
 
 - Up to 1.4.4, with the built-in 5G combos on, the phone connected on n28 only, not on n41. That build held two more n41 + n28 combos whose transmit power class takes two n41 power amplifiers.
 - 1.4.5 leaves such combos out. The phone still would not connect on n41, and its modem crashed five times after the write; with the built-in 5G combos off it did not.
@@ -112,6 +113,16 @@ On OxygenOS 17 (CPH2747_17.0.1.203) and another network, a second one's modem cr
 | 1.4.13 | the same file as 1.4.12 | | | |
 | 1.4.14 | the same combos, routes in the stock cards' order | | | |
 
+### realme Neo8
+
+A tester saved a report with 1.4.15 on a realme Neo8 (RMX8899, Android 17, firmware `RMX8899_17.0.2.300(EX01)`).
+The app read the override for card 0703 from the modem’s file system. The CMN matched the stock file. All 49 paths
+that use an envelope tracker point to the same output. The EN-DC count stayed at zero.
+
+The override added 229 LTE CA records and 685 NR-CA records. One of the new LTE combinations is B8 + B3 + B3.
+An offline check found a matching route for every added record. The report captures only the connection at the
+time it was saved. Both SIMs were on LTE B8 (5 MHz) without carrier aggregation.
+
 ### Others
 
 - **OnePlus 15R / Ace 6T (PLR110):** all 20 cards checked offline. In 1.4.15, new four-carrier NR-CA routes on 0602, 0603 and 0604 follow the stock order. Six (0350, 0355, 0700–0703) have no EN-DC combos of their own: EN-DC stays as it was, only LTE CA and NR-CA are added. The China model loads 0355, one of these six, as a tester's Ace 6T reported. All six have one transmit chain: every transmit path of theirs goes through one envelope tracker output, where 0351–0353 (the same China bands, with EN-DC) also have a second tracker, its companion part and a power amplifier on RFFE bus 32. Of the 127 stock cards whose trackers can be read (OnePlus 13, 15, 15R and 16), the 20 with one transmit chain have no EN-DC, and none of 0355's 76 LTE CA records sends on two bands at once. EN-DC and UL CA across bands both need two transmissions at the same time, so the app adds neither: where a network has 5G as NSA only, the Ace 6T stays on 4G. From 1.4.13 the app and the desktop program say so on the card when the phone's card has one transmit chain. What the app adds to 0355: LTE CA 76 → 429 (367 up to 1.4.12) and NR-CA 59 → 604 (102 with n28). 0355's cmn has paths it uses in no row of its own, with the devices 0351 routes them through (B1 on 32, B3 on 68, B41 on 133 and 134); from 1.4.13 such a path is used as 0351 uses it. Combos with B28 stay 1 → 81, 37 of them with UL on B28; B28 / n28 are split from 0352 as on the other China models, 28B as a secondary carrier only. This is read from the cards; no Ace 6T has written a build yet. 1.4.13 stops when it reads 0355, which has no EN-DC table; fixed in 1.4.14.
@@ -120,10 +131,12 @@ On OxygenOS 17 (CPH2747_17.0.1.203) and another network, a second one's modem cr
 
 Checked offline means: with the RF cards from the official firmware (PLK110_17.0.2.301, PLR110_16.0.10.500, and PYB110
 with modem MPSS.KI.1.0-02874.5; the OnePlus 13's from CPH2653; myron's from xiaomi.eu OS3.0.310.0), each card in turn as the phone's own and every other card as a source, alone and
-merged. The app checks each build. A separate test reproduces the historical Python output for byte comparisons. Apart
-from the OnePlus 13 and the OnePlus 15 above, nothing was written to a phone, so whether the modem there takes the files
-is not known yet. The China cards end up with fewer
-combos than the same phone's international cards ship with (0542: 783 against 1,445 on 0550), so the modem has
+merged. The app checks each build. A separate test reproduces the historical Python output for byte comparisons.
+The OnePlus 15R / Ace 6T, OnePlus 16 and POCO results come from offline tests only. For the realme Neo8, the
+offline check used only the override from the phone report.
+
+The China cards end up with fewer
+combos than the same phone's international cards ship with (0542: 767 against 1,445 on 0550), so the modem has
 handled tables that size before; an international card as the phone's own ends up above any stock card.
 
 ## Using it
@@ -141,6 +154,10 @@ To go back: settings (top right) → **Remove the override**.
 words. From 1.4.8 **Save a report**, on that notice and at the end of settings, puts a zip in `Download/RFCardStudio` that can
 be sent as it is: why the modem crashed (the kernel's log, and on OPLUS firmware its own record, which outlasts a restart),
 the phone's model and firmware, the bands it is on, and the override in place. No IMEI, phone number or cell identity.
+
+If a report shows an implausible year for a modem crash, such as 2070, update to 1.4.16 or later and tap
+**Save a report** again. You do not need to rewrite the override. The app checks each timestamp against the date
+in the same OPLUS record and gives a separate count of records it cannot date.
 
 **B28's upper half (28B) on China models.** China boards have no 28B part of their own. From 1.4.6 the China OnePlus 13
 runs LTE's 28B through 28A's own part, receiving and transmitting. By default 28B is a secondary carrier and the modem
@@ -244,9 +261,9 @@ another tool. Before it writes, removes or restores anything it backs up what is
 a change takes effect when you restart the phone. It does not do the B28 / n28 sub-bands, SM8650's older cards or
 the partition backup; those are the Android app's.
 
-The packages are on the [releases page](https://github.com/jason5545/rfcard-studio/releases), from 1.4.5 in the same
-release as the Android app and under its version number (1.4.10 and 1.4.11 changed nothing in this program and have the Android app
-alone): a DMG for macOS (Apple Silicon, signed with a Developer ID and notarized by Apple), an MSI for
+The packages are on the [releases page](https://github.com/jason5545/rfcard-studio/releases). Versions 1.4.10, 1.4.11 and 1.4.16 updated only the Android app.
+For Android version 1.4.16, use the [1.4.15 desktop installers](https://github.com/jason5545/rfcard-studio/releases/tag/v1.4.15).
+Download a DMG for macOS (Apple Silicon, signed with a Developer ID and notarized by Apple), an MSI for
 Windows (x64) and a DEB for Linux (amd64). Each carries adb. The Windows package is not signed: SmartScreen asks
 before it runs the installer («More info», then «Run anyway»). From the source:
 
