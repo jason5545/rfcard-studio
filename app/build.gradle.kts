@@ -29,8 +29,8 @@ android {
         minSdk = 31
         targetSdk = 37
         val ltePairTrial = providers.gradleProperty("ltePairTrial").orNull == "true"
-        versionCode = if (ltePairTrial) 31 else 32
-        versionName = if (ltePairTrial) "1.4.16-lte-lab.4" else "1.4.17-beta.1"
+        versionCode = if (ltePairTrial) 31 else 33
+        versionName = if (ltePairTrial) "1.4.16-lte-lab.4" else "1.4.17-beta.2"
         buildConfigField("boolean", "LTE_PAIR_TRIAL", ltePairTrial.toString())
         buildConfigField("String", "COMMIT", "\"${git("rev-parse", "--short=8", "HEAD") ?: "unknown"}\"")
     }
@@ -111,6 +111,7 @@ dependencies {
 tasks.withType<Test>().configureEach {
     // RF card fixtures (firmware files, not ours to ship), as in core/build.gradle.kts; SubbandCalTest reads the cards.
     systemProperty("RFCARD_FIXTURES", System.getenv("RFCARD_FIXTURES").orEmpty())
+    inputs.property("RFCARD_MODEM_IMG", System.getenv("RFCARD_MODEM_IMG").orEmpty())
     // SubbandCalTest: one phone's own NV backups and calibration (never in the repo), laid out as its comment says.
     systemProperty("RFCARD_SUBBAND", System.getenv("RFCARD_SUBBAND").orEmpty())
     maxHeapSize = "4g"

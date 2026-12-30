@@ -226,6 +226,8 @@ data class Legacy(
 data class UiState(
     val step: Step? = Step.CHECKING,
     val phone: Phone? = null,
+    /** 即使後續讀取數據機失敗，仍保留本次列出卡片的來源。 */
+    val cardSource: String? = null,
     val options: Options = Options(),
     val choice: RfCardDonor.Choice? = null,
     val preview: Preview? = null,
@@ -379,7 +381,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun look() {
         val backup = backups.newest()
-        current.update { it.copy(backup = backup) }
+        current.update { it.copy(backup = backup, cardSource = null) }
         Chip.notQualcomm()?.let { throw StudioError(StudioError.Kind.NOT_QUALCOMM, it) }
         RootShell.require()
         val cards = try {
@@ -391,6 +393,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             lookLegacy(legacy)
             return
         }
+        current.update { it.copy(cardSource = cards.diagnostic) }
         val (scan, card) = ModemHelper.open(app).use { helper ->
             val bytes = helper.read(RfCardPhone.SCAN_PATH) ?: throw StudioError(StudioError.Kind.NO_CARD)
             val card = try {
@@ -400,8 +403,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             bytes to card
         }
-        val path = cards[card] ?: throw StudioError(StudioError.Kind.CARD_FILE_MISSING, card)
-        val dats = RfCardMbn.rfcardDats(PhoneCards.read(listOf(path)).getValue(path))
+        val dats = RfCardMbn.rfcardDats(cards.card(card))
         val stock = RfCardMbn.stockPair(card, dats)
             ?: throw StudioError(StudioError.Kind.CARD_FILE_MISSING, "$card: no unique matching RES/CMN pair in MBN")
         val stockRes = stock.res
@@ -464,11 +466,10 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
      * The first other card whose B28 / n28 split this card can take ([RfCardSubband.pickDonor]), fitted to China hardware,
      * which has no part for the upper half; null when none.
      */
-    private fun subbandSource(card: String, cards: Map<String, String>): SubbandSource? {
+    private fun subbandSource(card: String, cards: PhoneCards.Catalog): SubbandSource? {
         if (subbandTried == card) return subbandSource
-        val files = PhoneCards.read(cards.values)
         val hardware = PhoneHardware.model()
-        val found = RfCardSubband.pickDonor(card, cards.mapValues { files.getValue(it.value) })
+        val found = RfCardSubband.pickDonor(card, cards.all())
             ?.let { if (PhoneHardware.china(hardware)) it.without28bPart(PhoneHardware.upperB28Port(hardware)) else it }
         subbandSource = found
         subbandTried = card
@@ -476,7 +477,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Null on a phone that is not OPLUS's and has no such NV backups; else whether the sub-bands can be had and where they stand. */
-    private fun lookSubband(card: String, cards: Map<String, String>, cmn: ByteArray?): Subband? {
+    private fun lookSubband(card: String, cards: PhoneCards.Catalog, cmn: ByteArray?): Subband? {
         val hardware = PhoneHardware.model()
         val verified = PhoneHardware.subbandVerifiedHere()
         if (PhoneHardware.project() == null && RootShell.run("[ -e /dev/block/bootdevice/by-name/oplusdycnvbk ]").code != 0) return null
@@ -611,9 +612,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         val phone = current.value.phone ?: return
         val options = current.value.options
         run(Step.BUILDING) {
-            val paths = PhoneCards.list()
-            val files = PhoneCards.read(paths.values)
-            val cards = paths.mapValues { files.getValue(it.value) }
+            val cards = PhoneCards.list().all()
             val base = cards[phone.card] ?: throw StudioError(StudioError.Kind.CARD_FILE_MISSING, phone.card)
             val fiveGOnly = if (options.useBuiltInPack && (options.endc || options.nrca)) {
                 compatiblePack(cards.keys, phone.stockRes)?.cards().orEmpty()
@@ -824,9 +823,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
      */
     private fun runAddBack(phone: Phone, broken: FiveGAddBack.Saved?, end: Boolean) {
         val options = current.value.options
-        val paths = PhoneCards.list()
-        val files = PhoneCards.read(paths.values)
-        val cards = paths.mapValues { files.getValue(it.value) }
+        val cards = PhoneCards.list().all()
         val base = cards[phone.card] ?: throw StudioError(StudioError.Kind.CARD_FILE_MISSING, phone.card)
         val pack = compatiblePack(cards.keys, phone.stockRes) ?: throw IllegalStateException("the built-in combos do not fit this phone")
         val more = pack.cards().toSortedMap().map { it.key to it.value }
@@ -1100,6 +1097,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         appendLine("Firmware: ${Build.DISPLAY}, Android ${Build.VERSION.RELEASE}")
         appendLine("Baseband: ${Build.getRadioVersion().orEmpty()}")
         appendLine("Chip: ${PhoneHardware.property("ro.soc.model") ?: "?"}")
+        state.cardSource?.let { appendLine("RF card source: $it") }
         val phone = state.phone
         if (phone == null) {
             appendLine("Card: not read" + (state.legacy?.let { " (SM8650 cards, base ${it.base})" } ?: ""))
@@ -1151,8 +1149,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
      * calibration in memory. Writes nothing. Returns the report and the two images it was built from.
      */
     private fun inspectSubbands(phone: Phone): Triple<SubbandCheck.Report, ByteArray?, ByteArray?> {
-        val cards = PhoneCards.list()
-        val files = PhoneCards.read(cards.values)
+        val cards = PhoneCards.list().all()
         val about = linkedMapOf(
             "model" to Build.MODEL,
             "brand" to Build.BRAND,
@@ -1167,7 +1164,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         val report = ModemHelper.open(app).use { helper ->
             SubbandCheck.inspect(
                 SubbandCheck.Inputs(
-                    about, phone.card, cards.mapValues { files.getValue(it.value) }, ksud = RootShell.run("[ -x /data/adb/ksud ]").code == 0,
+                    about, phone.card, cards, ksud = RootShell.run("[ -x /data/adb/ksud ]").code == 0,
                     dynamic = dynamic, static = static, efs = { item -> helper.read(NvbkModule.rfnvPath(item)) },
                     bandRange = helper.read(BandRange.PATH),
                 ),
