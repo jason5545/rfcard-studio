@@ -427,20 +427,21 @@ object RfCardGenerator {
         // 等所有卡完成既有的選路與降階，才補仍然缺的雙頻列。保留原有的來源順序和所有已選組合。
         val extraPairs = linkedMapOf<String, List<Int>>()
         if (experimentalLtePairs) {
-            val planner = LtePairPlanner(baseTables, baseRows, baseResources, cardCmn(base))
+            val planner = LtePairPlanner(base.raw, cardCmn(base))
             val occupied = baseRows[38].orEmpty().mapTo(HashSet()) { row ->
                 row.dropLast(1).map { descriptorSignature(baseTables.descriptors[baseTables.mappings[it].first].bytes) }.sorted()
             }
             planned.filter { it.match.field == 38 }.forEach { plan ->
                 occupied.add(plan.descriptors.map { descriptorSignature(it.bytes) }.sorted())
             }
-            val tried = hashSetOf<List<RouteSignature>>()
+            val tried = hashSetOf<List<ByteKey>>()
             for (donor in donorCards) for (match in donor.matches) {
                 if (match.field != 38 || match.status != MatchStatus.UNIQUE || match.signature in occupied) continue
                 val record = withBaseQam(match.record, qam) ?: continue
-                if (record in taken || !tried.add(match.signature)) continue
+                if (record in taken) continue
                 val row = donor.index.rows.getValue(38)[match.donorRow!!]
                 val parts = row.dropLast(1).map { donor.index.descriptors[donor.index.mappings[it].first] }
+                if (!tried.add(parts)) continue
                 val ids = planner.pick(parts) ?: continue
                 val expression = lteExpression(record.bytes)
                 planned.add(Planned(donor, match, ids.map { ResourcePick.existing(it) }, record, expression, parts, emptyList()))
@@ -757,6 +758,18 @@ object RfCardGenerator {
             }
         }
 
+        if (extraPairs.isNotEmpty()) {
+            // 5G 合併後再以 RRC 記錄查表，每筆新增雙頻記錄都要唯一對應到預期的原廠資源。
+            val replay = routeIndex(outRaw)
+            for (plan in planned.takeLast(extraPairs.size)) {
+                val signature = components(plan.record.bytes).map(::componentSignature).sorted()
+                val pos = replay.index[38 to signature]?.singleOrNull()
+                val ids = pos?.let { replay.rows.getValue(38)[it].dropLast(1).map { n -> replay.mappings[n].second } }
+                if (ids != extraPairs.getValue(plan.expression)) {
+                    return rejected(targets, listOf("LTE pair did not replay: ${plan.expression}"))
+                }
+            }
+        }
         val targetSummary = LinkedHashMap<String, MutableList<SubVariant>>()
         for ((m, plan) in planned.withIndex()) {
             val match = plan.match

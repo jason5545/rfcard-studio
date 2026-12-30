@@ -415,15 +415,17 @@ object RfCardEndc {
         val receive: Int?, val lna: Set<Pair<Int, Int>>, val switches: Map<Pair<Int, Int>, Int>,
         /** The envelope tracker outputs on a transmit path's chain: one per transmit device ([Translator.trackers]). */
         val trackers: Set<Pair<Int, Int>>,
+        val switchPayloads: Map<Pair<Int, Int>, ByteKey>,
     )
 
     /** sig_path → receive chain byte, LNA inputs and antenna switch states, from a card's cmn (res_endc.py cmn_paths). */
-    internal fun cmnPaths(cmnRaw: ByteArray, includeDevice49: Boolean = false): Map<Int, CmnPath> {
+    internal fun cmnPaths(cmnRaw: ByteArray, includeDevice49: Boolean = false, fullSettings: Boolean = false): Map<Int, CmnPath> {
         val out = HashMap<Int, CmnPath>()
         for ((path, chain) in cmnPathChains(cmnRaw)) {
             var receive: Int? = null
             val lna = HashSet<Pair<Int, Int>>()
             val switches = LinkedHashMap<Pair<Int, Int>, Int>()
+            val payloads = if (fullSettings) LinkedHashMap<Pair<Int, Int>, ByteKey>() else null
             val trackers = HashSet<Pair<Int, Int>>()
             for (element in protobufFields(chain)) {
                 if (element.number != 2) continue
@@ -442,11 +444,12 @@ object RfCardEndc {
                     lna.add(device to port)
                 } else if (kind == 1 && setting.isNotEmpty()) {
                     switches[device to port] = setting[0].toInt() and 0xFF
+                    payloads?.put(device to port, ByteKey(setting))
                 } else if (kind == 2) {
                     trackers.add(device to port)
                 }
             }
-            out[path] = CmnPath(receive, lna, switches, trackers)
+            out[path] = CmnPath(receive, lna, switches, trackers, payloads.orEmpty())
         }
         return out
     }

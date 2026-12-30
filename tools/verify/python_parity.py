@@ -44,6 +44,8 @@ def python_build(tools, rf, base, donors, work, more=(), more_dir=None, new_only
     path = lambda c: card_file(rf, c)
     cmd = [sys.executable, str(Path(tools) / "res_twca_routes.py"), path(base), *map(path, donors),
            "--output-dir", str(out), "--targets", *TARGETS, *FLAGS]
+    if os.getenv("RFCARD_VERIFY_LTE_PAIRS") == "1" and (len(donors) > 1 or more):
+        cmd.append("--experimental-lte-pairs")
     if more:
         cmd += ["--endc-nrca-donor", *([more_dir] if os.path.isfile(more_dir) else (card_file(more_dir, c) for c in more))]
         if new_only:
@@ -76,7 +78,7 @@ def main():
         by_base.setdefault(r["base"], []).append(r)
     if args.bases == "all":
         bases = sorted(by_base)
-    elif args.bases.isdigit():
+    elif args.bases.isdigit() and args.bases not in by_base:
         size = lambda b: int(next((r["lte_before"] for r in by_base[b] if r["lte_before"]), 0))
         ordered = sorted((b for b in by_base if any(r["status"] == "accepted" for r in by_base[b])), key=size)
         n = min(int(args.bases), len(ordered))

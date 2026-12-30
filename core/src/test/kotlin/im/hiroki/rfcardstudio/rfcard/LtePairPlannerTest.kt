@@ -48,7 +48,9 @@ class LtePairPlannerTest {
             assertEquals(before.nrca.map { it.name to it.variants }, after.nrca.map { it.name to it.variants })
             assertEquals(before.counts.copy(lte = before.counts.lte + extras.size), after.counts)
             println("UI ${before.counts} -> ${after.counts}, filtered NR ${RfCardNrca.recordNames(b).filter { '_' in it }}")
-            assertTrue(extras.isNotEmpty())
+            assertEquals(12, extras.size)
+            assertEquals(listOf(69, 8), extras["B38A[3]+B3A[2];A[1]"])
+            assertEquals(listOf(23, 14), extras["B38A[2]+B3A[3];A[1]"])
             assertEquals(emptyMap<String, List<Int>>(), baseline.summary!!.experimentalPairs)
             assertEquals(rrcRecords(a), rrcRecords(b).take(rrcRecords(a).size))
             assertEquals(extras.keys, rrcRecords(b).drop(rrcRecords(a).size).map { lteExpression(it.bytes) }.toSet())
@@ -89,18 +91,48 @@ class LtePairPlannerTest {
     }
 
     @Test
+    fun onePlus13NoJointWitness() {
+        val set = cards("0542")
+        val descriptors = lowBandPair(set.getValue("0850"))
+        for (name in listOf("0542", "0850")) {
+            val base = readCard(set.getValue(name))
+            assertNull(LtePairPlanner(base.raw, cardCmn(base)).pick(descriptors))
+        }
+    }
+
+    private fun lowBandPair(mbn: ByteArray): List<ByteKey> {
+        val c = RfCardEndc.Card(readCard(mbn).raw)
+        return c.rows.getValue(38).map { row -> row.dropLast(1).map { c.descriptors[c.mappings[it].first] } }
+            .first { ds -> ds.map(::descriptorBand) == listOf(20, 28) &&
+                ds.all { RfDescriptor.rxLayers(it.bytes) == 2 && RfDescriptor.dlClass(it.bytes) == 1 } &&
+                RfDescriptor.hasUl(ds.first().bytes) && !RfDescriptor.hasUl(ds.last().bytes) }
+    }
+
+    @Test
+    fun onePlus15SharedSecondaryRequiresBothLteResources() {
+        val set = cards("0305")
+        for ((name, ids) in mapOf("0310" to listOf(41, 42), "0427" to listOf(110, 111))) {
+            val mbn = set.getValue(name)
+            val base = readCard(mbn)
+            assertEquals(ids, LtePairPlanner(base.raw, cardCmn(base)).pick(lowBandPair(mbn)))
+        }
+    }
+
+    @Test
     fun onePlus15MixedSwitchIsNotAssumedSafe() {
         val cards = cards("0305")
         val base = readCard(cards.getValue("0305"))
         val cmn = cardCmn(base)
-        val paths = RfCardEndc.cmnPaths(cmn, includeDevice49 = true)
+        val paths = RfCardEndc.cmnPaths(cmn, includeDevice49 = true, fullSettings = true)
+        assertEquals(ByteKey(ByteArray(8)), paths.getValue(306).switchPayloads[52 to 19])
+        assertEquals(ByteKey(byteArrayOf(2) + ByteArray(7)), paths.getValue(228).switchPayloads[52 to 19])
         assertEquals(2, paths.getValue(228).receive)
         assertEquals(1, paths.getValue(306).receive)
         assertEquals(0, paths.getValue(306).switches[52 to 19])
         val donor = routeIndex(readCard(cards.getValue("0310")).raw)
         val pair = donor.rows.getValue(38).map { r -> r.dropLast(1).map { donor.descriptors[donor.mappings[it].first] } }
             .first { ds -> ds.map(::descriptorBand) == listOf(3, 38) && ds.all { RfDescriptor.rxLayers(it.bytes) == 4 && RfDescriptor.dlClass(it.bytes) == 1 } }
-        val planner = LtePairPlanner(routeNodeTables(base.raw), routeFields(base.raw), lteResources(base.raw), cmn)
+        val planner = LtePairPlanner(base.raw, cmn)
         assertNull(planner.pick(pair))
     }
 }
