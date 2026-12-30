@@ -14,7 +14,15 @@ The modem picks an RF card (the board's RF layout: `0542` on a OnePlus 13) from 
 boot; `/rfc/rffe_scan/rffe_scan.dat` names it in its header. The cards ship as `rf_config_XXXX_0_0.mbn` in the modem
 partition (`/vendor/firmware_mnt/image/modem_pr/mcfg/configs/mcfg_ddr/rf/` on the OnePlus 13). The POCO F8 Ultra / Redmi K90 Pro
 Max has the same folder in a partition of its own, `modemfirmware`, mounted on `/vendor/modem_firmware`. Where neither has
-it, the app searches both mounts. Each MBN is ELF32 with an MCFG segment holding two Large-EFS items:
+it, the app searches both mounts.
+
+If neither mount yields an RF card MBN, the Android app reads the FAT directory directly from the active
+`modem_a` or `modem_b` partition. It checks `ro.boot.slot_suffix` and stops if the slot is unknown. It reads
+only the filesystem metadata and RF card files, without changing any mount or writing to the firmware.
+Reports show the source and card count, or the step that failed. This path was tested offline using both
+OnePlus 13 firmware images below. It still needs confirmation on a phone with an inaccessible RF directory.
+
+Each MBN is ELF32 with an MCFG segment holding two Large-EFS items:
 
 - `/rfc/XXXX_0_res.dat`: the LTE CA combos (RRC table), the route tables and the route descriptors;
 - `/rfc/XXXX_0_cmn.dat`: common data, among it the RFFE device list.

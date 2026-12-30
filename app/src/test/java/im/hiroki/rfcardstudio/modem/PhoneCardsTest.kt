@@ -62,6 +62,36 @@ class PhoneCardsTest {
     }
 
     @Test
+    fun unseenDirectoryReportsOnlyTheFirstMissingComponentAndNamespaceComparison() {
+        assumeFalse(System.getProperty("os.name").orEmpty().startsWith("Windows"))
+        val root = Files.createTempDirectory("rfcard-mount").toFile()
+        try {
+            File(root, "vendor/firmware_mnt/image/modem_pr").mkdirs()
+            val script = PhoneCards.listingScript.replace("/vendor/", "./vendor/")
+            for ((init, state) in listOf("private1" to "same as init", "private2" to "different from init", "" to "unknown")) {
+                val setup = """readlink() { if [ "${'$'}1" = /proc/self/ns/mnt ]; then echo private1; else echo '$init'; fi; }"""
+                val p = ProcessBuilder("sh", "-c", "$setup\n$script").directory(root).start()
+                val out = p.inputStream.bufferedReader().readText().replace("./vendor/", "/vendor/")
+                val detail = PhoneCards.listingFailure(RootShell.Result(p.waitFor(), out))
+                assertTrue(detail, "unseen at mcfg" in detail)
+                assertTrue(detail, "mount namespace: $state" in detail)
+                assertFalse("private" in out || "private" in detail)
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun listingDistinguishesAnEmptyMountPointFromAMountedVolume() {
+        val root = "/vendor/firmware_mnt"
+        for (state in listOf("mounted", "not mounted")) {
+            val detail = PhoneCards.listingFailure(RootShell.Result(0, "$root: rf unseen\n$root: $state\n"))
+            assertTrue(detail, "firmware_mnt: rf unseen ($state)" in detail)
+        }
+    }
+
+    @Test
     fun failedListingReportsOnlyKnownStatesAndCounts() {
         val detail = PhoneCards.listingFailure(RootShell.Result(-1, "/vendor/firmware_mnt: rf inaccessible\nprivate output\nunknown.mbn\n"))
         assertTrue(detail, "timeout" in detail && "1 MBN lines" in detail && "rf inaccessible" in detail)

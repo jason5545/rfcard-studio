@@ -3,6 +3,9 @@ package im.hiroki.rfcardstudio.firmware
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+/** 韌體更新包或數據機映像檔無法讀取。 */
+class OtaError(message: String, cause: Throwable? = null) : Exception(message, cause)
+
 /**
  * A FAT12 / FAT16 / FAT32 file system read through [read] (offset, count → bytes), with long file names: the modem
  * partition's NON-HLOS image, where the RF cards are image/modem_pr/mcfg/configs/mcfg_ddr/rf/rf_config_*.mbn. Read
@@ -69,10 +72,12 @@ class FatImage(private val read: (Long, Int) -> ByteArray) {
 
     private fun chain(first: Long): List<Long> {
         val out = ArrayList<Long>()
+        val seen = HashSet<Long>()
         var c = first
         while (!end(c)) {
+            if (!seen.add(c)) throw OtaError("a FAT cluster chain loops")
+            if ((out.size + 1L) * clusterBytes > 16L * 1024 * 1024) throw OtaError("oversized FAT directory or RF card")
             out.add(c)
-            if (out.size > fat.size) throw OtaError("a FAT cluster chain loops")
             c = next(c)
         }
         return out
@@ -140,5 +145,10 @@ class FatImage(private val read: (Long, Int) -> ByteArray) {
         return entries
     }
 
-    fun readFile(entry: Entry): ByteArray = if (entry.size == 0L) ByteArray(0) else clusters(entry.cluster, entry.size)
+    fun readFile(entry: Entry): ByteArray {
+        if (entry.size == 0L) return ByteArray(0)
+        val bytes = clusters(entry.cluster, entry.size)
+        if (bytes.size.toLong() != entry.size) throw OtaError("truncated FAT file")
+        return bytes
+    }
 }

@@ -13,7 +13,7 @@ import java.io.File
  */
 object FirmwareCards {
     /** Where the cards are in the modem image. */
-    const val RF_FOLDER = "image/modem_pr/mcfg/configs/mcfg_ddr/rf"
+    const val RF_FOLDER = RfCardPhone.CARD_DIR
 
     /** The marker of a complete folder: the build it holds. */
     private const val DONE = "build.txt"

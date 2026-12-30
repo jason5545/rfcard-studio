@@ -14,9 +14,6 @@ import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/** The update server refused the query, offered nothing, or could not be reached. */
-class OtaError(message: String, cause: Throwable? = null) : Exception(message, cause)
-
 /**
  * OPLUS's update servers (component OTA v3), asked for the latest full package of a phone's firmware, the way
  * fishing-agents/oplus-ota asks them (Apache-2.0, Copyright 2026 Reza Jelveh; its protocol follows OTA Pulse by
