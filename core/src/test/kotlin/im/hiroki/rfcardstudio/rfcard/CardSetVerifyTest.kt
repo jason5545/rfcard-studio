@@ -192,6 +192,11 @@ class CardSetVerifyTest {
             .ifEmpty { cards.keys.toList() }
         val missing = bases.filter { it !in cards }
         assertTrue("no card file for base(s) $missing", missing.isEmpty())
+        // 產生器只看檔名結尾，另外驗證 App 能從每張卡選出正確的 EFS 路徑。
+        for (base in bases) {
+            val dats = RfCardMbn.rfcardDats(cards.getValue(base))
+            assertTrue("$base: no matching RES/CMN pair in ${dats.map { it.path }}", RfCardMbn.stockPair(base, dats) != null)
+        }
         val moreRoot = System.getenv("RFCARD_VERIFY_MORE").orEmpty().trim()
         val more = if (moreRoot.isEmpty()) emptyList() else if (File(moreRoot).isFile) {
             FiveGPack.parse(File(moreRoot).readText()).cards().filterKeys { it !in cards }.toList()

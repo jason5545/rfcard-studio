@@ -8,6 +8,7 @@ import org.junit.Test
 import java.io.IOException
 
 class RfCardOverrideTest {
+    private val paths = RfCardPhone.DatPaths("0542")
 
     /** A modem file system in memory; [corrupt] changes what a path reads back, [failWrite] refuses a path. */
     private class FakeFiles(var corrupt: String? = null, var failWrite: String? = null) : RfCardOverride.Files {
@@ -38,7 +39,7 @@ class RfCardOverrideTest {
     @Test
     fun bothFilesAreWrittenAndReadBack() {
         val fake = FakeFiles()
-        RfCardOverride(fake).write("0542", res, cmn)
+        RfCardOverride(fake).write(paths, res, cmn)
         assertArrayEquals(res, fake.files["/rfc/0542_0_res.dat"])
         assertArrayEquals(cmn, fake.files["/rfc/0542_0_cmn.dat"])
         assertEquals(
@@ -48,10 +49,26 @@ class RfCardOverrideTest {
     }
 
     @Test
+    fun aDoubleZeroWriteAndCleanupLeaveTheOtherPairAlone() {
+        val fake = FakeFiles()
+        val override = RfCardOverride(fake)
+        val other = RfCardPhone.DatPaths("0542", doubleZero = true)
+        override.write(paths, res, cmn)
+        override.write(other, res, cmn)
+        assertArrayEquals(res, fake.files["/rfc/0542_0_0_res.dat"])
+        assertArrayEquals(cmn, fake.files["/rfc/0542_0_0_cmn.dat"])
+        override.remove(other)
+        assertEquals(setOf(paths.res, paths.cmn), fake.files.keys)
+        fake.corrupt = other.cmn
+        org.junit.Assert.assertThrows(RfCardOverride.Failed::class.java) { override.write(other, res, cmn) }
+        assertEquals(setOf(paths.res, paths.cmn), fake.files.keys)
+    }
+
+    @Test
     fun aReadBackThatDiffersRemovesBoth() {
         val fake = FakeFiles(corrupt = "/rfc/0542_0_cmn.dat")
         try {
-            RfCardOverride(fake).write("0542", res, cmn)
+            RfCardOverride(fake).write(paths, res, cmn)
             fail("expected the read-back to fail")
         } catch (failure: IOException) {
             assertTrue(failure.message, "reads back different" in failure.message!!)
@@ -64,7 +81,7 @@ class RfCardOverrideTest {
     fun aFailedSecondWriteRemovesTheFirst() {
         val fake = FakeFiles(failWrite = "/rfc/0542_0_cmn.dat")
         try {
-            RfCardOverride(fake).write("0542", res, cmn)
+            RfCardOverride(fake).write(paths, res, cmn)
             fail("expected the write to fail")
         } catch (failure: IOException) {
             assertTrue(failure.message, failure.message!!.startsWith("refused"))
@@ -76,8 +93,8 @@ class RfCardOverrideTest {
     fun removeTakesBothAway() {
         val fake = FakeFiles()
         val override = RfCardOverride(fake)
-        override.write("0542", res, cmn)
-        override.remove("0542")
+        override.write(paths, res, cmn)
+        override.remove(paths)
         assertTrue(fake.files.isEmpty())
     }
 }

@@ -201,8 +201,8 @@ class RfCardDonorTest {
         assertEquals("", RfCardPhone.versionOf("rf_config_0542_0_0.mbn"))
         assertNull(RfCardPhone.cardOf("/x/rf_static_1263_00_00_0173.mbn"))
         assertEquals("0542", RfCardPhone.cardId(542))
-        assertEquals("/rfc/0542_0_res.dat", RfCardPhone.resPath("0542"))
-        assertEquals("/rfc/0542_0_cmn.dat", RfCardPhone.cmnPath("0542"))
+        assertEquals("/rfc/0542_0_res.dat", RfCardPhone.DatPaths("0542").res)
+        assertEquals("/rfc/0542_0_cmn.dat", RfCardPhone.DatPaths("0542").cmn)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package im.hiroki.rfcardstudio.diag
 
 import im.hiroki.rfcardstudio.rfcard.RfCardOverride
+import im.hiroki.rfcardstudio.rfcard.RfCardPhone
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,7 +70,10 @@ class DiagTest {
     fun writesOnlyAnRfCardsPair() {
         val modem = FakeModem()
         session(modem) { efs ->
-            for (path in listOf("/nv/item_files/rfnv/00012345", "/rfc/rffe_scan/rffe_scan.dat", "/rfc/542_0_res.dat", "/rfc/0542_0_res.dat.bak", "/rfc/../nv/x")) {
+            for (path in listOf(
+                "/nv/item_files/rfnv/00012345", "/rfc/rffe_scan/rffe_scan.dat", "/rfc/542_0_res.dat", "/rfc/0542_0_res.dat.bak",
+                "/rfc/0542_0_1_res.dat", "/rfc/0542_0_0_0_cmn.dat", "/rfc/0542_0_0_res.dat.bak", "/rfc/../nv/x",
+            )) {
                 modem.requests.clear()
                 assertThrows(IOException::class.java) { efs.write(path, byteArrayOf(1)) }
                 assertThrows(IOException::class.java) { efs.remove(path) }
@@ -77,8 +81,10 @@ class DiagTest {
             }
             efs.write(Efs.PROBE_PATH, byteArrayOf(1, 2, 3))
             efs.write("/rfc/0305_0_cmn.dat", byteArrayOf(4))
+            efs.write("/rfc/0542_0_0_cmn.dat", byteArrayOf(5))
+            efs.write("/rfc/0542_0_0_res.dat", byteArrayOf(6))
         }
-        assertEquals(setOf(Efs.PROBE_PATH, "/rfc/0305_0_cmn.dat"), modem.files.keys)
+        assertEquals(setOf(Efs.PROBE_PATH, "/rfc/0305_0_cmn.dat", "/rfc/0542_0_0_cmn.dat", "/rfc/0542_0_0_res.dat"), modem.files.keys)
     }
 
     /** A port others listen on: logs, messages, another radio's packets and stale answers come before the answer. */
@@ -144,22 +150,23 @@ class DiagTest {
     /** [RfCardOverride] over these files: a pair goes in whole, and a write that breaks off leaves nothing. */
     @Test
     fun overrideIsWholeOrNotThere() {
+        val paths = RfCardPhone.DatPaths("0542")
         val modem = FakeModem()
         val res = ByteArray(52_994) { (it * 3).toByte() }
         val cmn = ByteArray(9_000) { (it * 5).toByte() }
         session(modem) { efs ->
             val override = RfCardOverride(efs.overrideFiles())
-            override.write("0542", res, cmn)
+            override.write(paths, res, cmn)
             assertArrayEquals(res, modem.files["/rfc/0542_0_res.dat"])
             assertArrayEquals(cmn, modem.files["/rfc/0542_0_cmn.dat"])
-            override.remove("0542")
+            override.remove(paths)
             assertTrue(modem.files.isEmpty())
-            override.remove("0542")
+            override.remove(paths)
         }
         // The folder is not there: the first write fails, and nothing is left.
         val broken = FakeModem().apply { folders.remove("/rfc") }
         session(broken) { efs ->
-            val failed = assertThrows(RfCardOverride.Failed::class.java) { RfCardOverride(efs.overrideFiles()).write("0542", res, cmn) }
+            val failed = assertThrows(RfCardOverride.Failed::class.java) { RfCardOverride(efs.overrideFiles()).write(paths, res, cmn) }
             assertTrue(failed.leftovers.isEmpty())
             assertTrue(broken.files.isEmpty())
         }

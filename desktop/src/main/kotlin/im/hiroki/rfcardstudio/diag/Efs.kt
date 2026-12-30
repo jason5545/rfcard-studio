@@ -208,7 +208,7 @@ class Efs(private val diag: DiagClient) {
         /** A file made and removed again to see that the modem takes a write, without touching a card's files. */
         const val PROBE_PATH = "/rfc/efs_override_probe.tmp"
 
-        private val WRITABLE = Regex("""^/rfc/(efs_override_probe\.tmp|\d{4}_0_(res|cmn)\.dat)$""")
+        private val WRITABLE = Regex("""^/rfc/(efs_override_probe\.tmp|[0-9]{4}_0(?:_0)?_(res|cmn)\.dat)$""")
 
         fun writable(path: String): Boolean = WRITABLE.matches(path)
 

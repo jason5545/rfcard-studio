@@ -5,8 +5,8 @@ it. It was saved on the phone and sent by that person; the app uploads nothing b
 
 - `report.txt`: the same record for reading, with the phone's state and the modem's crash history.
 - `experiment.json`: the record as data (format 1, below).
-- `XXXX_0_res.dat`, `XXXX_0_cmn.dat`: the RF card override in place when the archive was saved, as it is in the
-  modem's file system (`/rfc/`).
+- The RF card override in place when the archive was saved uses the names from the card's MBN.
+  Look for `XXXX_0_res.dat` and `XXXX_0_cmn.dat`, or `XXXX_0_0_res.dat` and `XXXX_0_0_cmn.dat`.
 
 It holds no phone number, no IMEI or other device identifier, and no cell identity. Of the networks it holds the
 SIMs' operator codes (MCC and MNC), the technology and bands each SIM's data was registered on, and the role and
@@ -54,7 +54,8 @@ kernel log for a modem crash nobody asked for, and Android's telephony state for
 
 - `format`: 1.
 - `header`: `app` (version, commit, source), `phone` (hardware model, firmware, baseband, chip; no identifier),
-  `sim_operators`, `card`, `switches`, `pack`, `donors` (the phone's own cards in the order they were merged),
+  `sim_operators`, `card`, `res_path` (the RES path in the MBN, absent in older reports), `switches`, `pack`,
+  `donors` (the phone's own cards in the order they were merged),
   `builds` (SHA-256 of the card's own res, of what was in place before, of the full build and of the baseline),
   `groups` (`bands`, `endc` and `nrca` record counts, `names`), `began`.
 - `steps`: in the order they were done. `number`, `time` (UTC), `step` (`baseline`, `batch`, `alone`, `final`,

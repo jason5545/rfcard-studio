@@ -229,12 +229,20 @@ int main(void) {
     SAYS("ok", "delete /rfc/0542_0_res.dat");
     assert(!find("/rfc/0542_0_res.dat"));
 
+    SAYS("ok", "write /rfc/0542_0_0_res.dat 0 070123");
+    SAYS("ok", "write /rfc/0542_0_0_cmn.dat 0 074567");
+    SAYS("ok 070123", "read /rfc/0542_0_0_res.dat");
+    SAYS("ok 074567", "read /rfc/0542_0_0_cmn.dat");
+    SAYS("ok", "delete /rfc/0542_0_0_res.dat");
+    SAYS("ok", "delete /rfc/0542_0_0_cmn.dat");
+
     /* Nothing outside the RF card pair is written or deleted, nothing outside /rfc/ read. */
     make("/nv/item_files/x", 4);
     make("/rfc/rffe_scan/rffe_scan.dat", 100);
     writes = 0;
     static const char *const OUT[] = {
         "/nv/item_files/x", "/rfc/rffe_scan/rffe_scan.dat", "/rfc/0542_0_res.dat.x", "/rfc/054_0_res.dat", "/rfc/05420_res.dat",
+        "/rfc/0542_0_1_res.dat", "/rfc/0542_0_0_0_cmn.dat", "/rfc/0542_0_0_res.dat.bak",
         "/rfc/../nv/item_files/x", "/rfc/0542_0_res.da", "", "/",
     };
     for (size_t i = 0; i < sizeof OUT / sizeof OUT[0]; i++) {

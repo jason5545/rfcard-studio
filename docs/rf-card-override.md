@@ -21,6 +21,12 @@ it, the app searches both mounts. Each MBN is ELF32 with an MCFG segment holding
 
 Neither is in EFS by default. When **both** are, the modem reads them instead of the MBN's. One alone is ignored.
 
+The outer filename `rf_config_0542_0_0.mbn` is identical in two OnePlus 13 global builds. The paths inside differ.
+All 24 cards in `CPH2653_15.0.0.864(EX01)` use `/rfc/XXXX_0_0_res.dat` and `/rfc/XXXX_0_0_cmn.dat`.
+All 43 in `CPH2653_16.0.10.600(EX01)` use the shorter names above. Both apps select a single matching pair for the
+active card from its MBN and use those paths throughout. On the 15 build, only offline generation and simulated
+EFS operations have been tested. Whether that modem loads an override still needs a device test.
+
 SM8850 and SM8975 cards (OnePlus 15, 15R and 16, POCO F8 Ultra) also hold `/rfc/device_lut/` and `/rfc/device_settings/` files: which
 settings go with which RF part. The app leaves them alone. The modem loads the MBN with an override in place as well, and
 its code for these files reads the MBN's when EFS has none (findings.md, «The other files in SM8850 and SM8975
@@ -161,8 +167,8 @@ PLL 2; the 1.2.2 row for it had B8 and B7 both on PLL 2.
 ## Writing
 
 The root helper (`helper/`) sends DIAG command packets to the modem, through the vendor's `libdiag.so` or, where that
-gives no client, straight over QRTR. It can read files under `/rfc/` and write or delete only `/rfc/NNNN_0_res.dat` and
-`/rfc/NNNN_0_cmn.dat`; everything else in the modem's file system is out of its reach.
+gives no client, straight over QRTR. Under `/rfc/` it permits writes and deletions only for four-digit card IDs
+followed by `_0` or `_0_0` and exactly `_res.dat` or `_cmn.dat`.
 
 1. The modem partitions (modemst1, modemst2, fsg, fsc) are copied to a zip in `Download/RFCardStudio`, if asked.
 2. Both files are written together and read back byte for byte. A failed write or a mismatch removes them again.

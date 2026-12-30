@@ -123,14 +123,16 @@ class Cards(
 
 /** The card the modem uses and what its file system holds for it; [cards] null while the card files are not found. */
 class Phone(
-    val card: String,
+    val paths: RfCardPhone.DatPaths,
     val scan: ByteArray,
     val res: ByteArray?,
     val cmn: ByteArray?,
     val cards: Cards?,
     /** Why there are no [cards]. */
     val cardsProblem: StudioError? = null,
-)
+) {
+    val card get() = paths.card
+}
 
 /** A build picked to look at, not written yet. */
 class Preview(
@@ -272,19 +274,20 @@ class Studio(
     private fun look() {
         val settings = current.value.settings
         current.update { it.copy(phone = null, choice = null, preview = null) }
-        val (scan, pair) = modem.use(connection(settings)) { efs ->
+        // 先關閉 DIAG 連線再讀韌體。即使取不到 MBN，仍可救回只有一組覆寫檔的手機。
+        val (scan, pairs) = modem.use(connection(settings)) { efs ->
             val scan = efs.read(RfCardPhone.SCAN_PATH) ?: throw StudioError(Problem.NO_CARD, "${RfCardPhone.SCAN_PATH} is not there")
-            val card = cardOf(scan)
-            scan to (efs.read(RfCardPhone.resPath(card)) to efs.read(RfCardPhone.cmnPath(card)))
+            scan to RfCardPhone.datPaths(cardOf(scan)).associateWith { efs.read(it.res) to efs.read(it.cmn) }
         }
-        val card = cardOf(scan)
-        val (res, cmn) = pair
-        val cards = try {
-            cards(settings, card, res, cmn) to null
-        } catch (failure: Throwable) {
-            null to errorOf(failure)
+        val phone = try {
+            phoneWithCards(settings, scan, pairs)
+        } catch (failure: Exception) {
+            val present = pairs.filterValues { (res, cmn) -> res != null || cmn != null }
+            if (present.size > 1) throw StudioError(Problem.CARD_FILE_MISSING, "ambiguous override paths without a matching MBN", failure)
+            val paths = present.keys.singleOrNull() ?: pairs.keys.first()
+            val (res, cmn) = pairs.getValue(paths)
+            Phone(paths, scan, res, cmn, null, errorOf(failure))
         }
-        val phone = Phone(card, scan, res, cmn, cards.first, cards.second)
         val backups = history.list(phone)
         current.update { it.copy(phone = phone, backups = backups) }
     }
@@ -295,7 +298,12 @@ class Studio(
         throw StudioError(Problem.NO_CARD, odd.message.orEmpty(), odd)
     }
 
-    private fun cards(settings: Settings, card: String, res: ByteArray?, cmn: ByteArray?): Cards {
+    private fun phoneWithCards(
+        settings: Settings,
+        scan: ByteArray,
+        pairs: Map<RfCardPhone.DatPaths, Pair<ByteArray?, ByteArray?>>,
+    ): Phone {
+        val card = cardOf(scan)
         val read: Map<String, ByteArray> = when (settings.cardsSource) {
             CardsFrom.PHONE -> Adb(Adb.find() ?: throw StudioError(Problem.NO_ADB)).cards()
             CardsFrom.FIRMWARE -> cardFiles(firmware().path)
@@ -308,15 +316,18 @@ class Studio(
         } catch (odd: RuntimeException) {
             throw StudioError(Problem.CARD_FILE_MISSING, "$card: ${odd.message}", odd)
         }
-        fun stock(path: String) = dats.firstOrNull { it.path == path }?.efs ?: throw StudioError(Problem.CARD_FILE_MISSING, path)
-        val stockRes = stock(RfCardPhone.resPath(card))
-        val stockCmn = stock(RfCardPhone.cmnPath(card))
+        val stock = RfCardMbn.stockPair(card, dats)
+            ?: throw StudioError(Problem.CARD_FILE_MISSING, "$card: no unique matching RES/CMN pair in MBN")
+        val (res, cmn) = pairs.getValue(stock.paths)
+        val stockRes = stock.res
+        val stockCmn = stock.cmn
         val fits = runCatching { pack.takeIf { it.fits(files.keys, RfCardZlib.decompress(stockRes, 5)) } }.getOrNull()
         val subBands = cmn != null && !cmn.contentEquals(stockCmn) && runCatching {
             RfCardSubband.twinsOf(RfCardZlib.decompress(cmn, 5)).isNotEmpty() && RfCardSubband.twinsOf(RfCardZlib.decompress(stockCmn, 5)).isEmpty()
         }.getOrDefault(false)
         val inPlace = RfCardInspect.inPlace(res, cmn, stockRes, if (subBands) cmn else stockCmn)
-        return Cards(files, stockRes, stockCmn, RfCardInspect.contents(stockRes), inPlace, fits, subBands)
+        val cards = Cards(files, stockRes, stockCmn, RfCardInspect.contents(stockRes), inPlace, fits, subBands)
+        return Phone(stock.paths, scan, res, cmn, cards)
     }
 
     /**
@@ -397,8 +408,8 @@ class Studio(
     /** Reopen the port and verify the state shown in the window before touching either file. */
     private fun keep(efs: Efs, phone: Phone): File {
         if (!phone.scan.contentEquals(efs.read(RfCardPhone.SCAN_PATH)) ||
-            !phone.res.contentEquals(efs.read(RfCardPhone.resPath(phone.card))) ||
-            !phone.cmn.contentEquals(efs.read(RfCardPhone.cmnPath(phone.card)))
+            !phone.res.contentEquals(efs.read(phone.paths.res)) ||
+            !phone.cmn.contentEquals(efs.read(phone.paths.cmn))
         ) throw StudioError(Problem.PHONE_CHANGED)
         return try {
             history.save(phone)
@@ -435,12 +446,12 @@ class Studio(
                 val files = RfCardOverride(efs.overrideFiles())
                 try {
                     if (res == null && cmn == null) {
-                        files.remove(phone.card)
-                        if (efs.read(RfCardPhone.resPath(phone.card)) != null || efs.read(RfCardPhone.cmnPath(phone.card)) != null) {
+                        files.remove(phone.paths)
+                        if (efs.read(phone.paths.res) != null || efs.read(phone.paths.cmn) != null) {
                             throw StudioError(Problem.REMOVE_FAILED)
                         }
                     } else {
-                        files.write(phone.card, checkNotNull(res), checkNotNull(cmn))
+                        files.write(phone.paths, checkNotNull(res), checkNotNull(cmn))
                     }
                 } catch (failure: RfCardOverride.Failed) {
                     runCatching { efs.sync() }
@@ -512,8 +523,8 @@ class Studio(
         val preview = current.value.preview ?: return
         run(Step.SAVING) {
             folder.mkdirs()
-            File(folder, RfCardPhone.resPath(phone.card).substringAfterLast('/')).writeBytes(preview.res)
-            File(folder, RfCardPhone.cmnPath(phone.card).substringAfterLast('/')).writeBytes(preview.cmn)
+            File(folder, phone.paths.resName).writeBytes(preview.res)
+            File(folder, phone.paths.cmnName).writeBytes(preview.cmn)
             current.update { it.copy(notice = Notice.Saved(folder.absolutePath)) }
         }
     }

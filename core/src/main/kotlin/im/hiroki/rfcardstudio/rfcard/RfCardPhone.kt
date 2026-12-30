@@ -31,8 +31,22 @@ object RfCardPhone {
      * One path a line.
      */
     fun listScript(dir: String, names: String, test: String): String {
-        val found = "found=\$(ls ${FIRMWARE_ROOTS.joinToString(" ") { "$it/$dir/$names" }} 2>/dev/null)"
-        return "$found; if [ -n \"\$found\" ]; then echo \"\$found\"; else find ${FIRMWARE_ROOTS.joinToString(" ")} $test 2>/dev/null; fi"
+        // 每個符合的檔案印一行，避免 ls 的格式或另一個不存在的掛載點影響結果。
+        val globs = FIRMWARE_ROOTS.joinToString(" ") { "$it/$dir/$names" }
+        return """
+            found=0
+            for file in $globs; do
+                [ -f "${'$'}file" ] || continue
+                printf '%s\n' "${'$'}file"
+                found=1
+            done
+            if [ "${'$'}found" = 0 ]; then
+                for root in ${FIRMWARE_ROOTS.joinToString(" ")}; do
+                    [ -d "${'$'}root" ] || continue
+                    find "${'$'}root" -type f $test 2>/dev/null
+                done
+            fi
+        """.trimIndent()
     }
 
     /**
@@ -84,11 +98,22 @@ object RfCardPhone {
         versions(files.keys).mapValues { (_, paths) -> if (paths.size == 1) paths[0] else pickVersion(paths.associateWith { files.getValue(it) }) }
 
     /** The card number of rffe_scan.dat ([RfCardRffe.Scan.card]: 542) as the MBN names it: "0542". */
-    fun cardId(card: Long): String = "%04d".format(card)
+    fun cardId(card: Long): String = card.toString().padStart(4, '0')
 
-    /** The EFS files the modem reads instead of the MBN's (findings.md §2): both must be there. */
-    fun resPath(card: String) = "/rfc/${card}_0_res.dat"
-    fun cmnPath(card: String) = "/rfc/${card}_0_cmn.dat"
+    /** 同一個 MBN 檔名可能對應兩種 EFS 命名。讀寫、移除與備份都要沿用該卡的同一對路徑。 */
+    data class DatPaths(val card: String, val doubleZero: Boolean = false) {
+        init {
+            require(card.length == 4 && card.all { it in '0'..'9' }) { "invalid RF card id: $card" }
+        }
+
+        private val stem = if (doubleZero) "${card}_0_0" else "${card}_0"
+        val resName = "${stem}_res.dat"
+        val cmnName = "${stem}_cmn.dat"
+        val res = "/rfc/$resName"
+        val cmn = "/rfc/$cmnName"
+    }
+
+    fun datPaths(card: String) = listOf(DatPaths(card), DatPaths(card, doubleZero = true))
 
     /**
      * Card id → MBN paths from a listing (one path a line). Of the same file name in two folders the first wins; the

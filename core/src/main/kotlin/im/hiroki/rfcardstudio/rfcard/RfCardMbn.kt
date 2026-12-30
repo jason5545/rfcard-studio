@@ -70,6 +70,19 @@ object RfCardMbn {
         val efs: ByteArray,
     )
 
+    class StockPair(val paths: RfCardPhone.DatPaths, val res: ByteArray, val cmn: ByteArray)
+
+    /**
+     * CPH2653_15.0.0.864 的 0542 用 0542_0_0，後來的韌體用 0542_0。只接受該卡唯一且成對的
+     * RES、CMN。產生器會依副檔名取第一筆，這裡不能讓它和讀寫覆寫檔的程式挑到不同資料。
+     */
+    fun stockPair(card: String, dats: List<Dat>): StockPair? {
+        val res = dats.singleOrNull { it.path.endsWith("_res.dat") } ?: return null
+        val cmn = dats.singleOrNull { it.path.endsWith("_cmn.dat") } ?: return null
+        val paths = RfCardPhone.datPaths(card).singleOrNull { it.res == res.path && it.cmn == cmn.path } ?: return null
+        return StockPair(paths, res.efs, cmn.efs)
+    }
+
     /**
      * The MCFG load segment of an ELF32 MBN (res_roundtrip.py mcfg_segment): the PT_LOAD program header whose file
      * data starts with "MCFG". The segment's file offset is not kept — nothing downstream uses it.

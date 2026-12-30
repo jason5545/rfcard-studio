@@ -28,9 +28,9 @@ android {
         applicationId = "im.hiroki.rfcardstudio"
         minSdk = 31
         targetSdk = 37
-        versionCode = 31
         val ltePairTrial = providers.gradleProperty("ltePairTrial").orNull == "true"
-        versionName = if (ltePairTrial) "1.4.16-lte-lab.4" else "1.4.16"
+        versionCode = if (ltePairTrial) 31 else 32
+        versionName = if (ltePairTrial) "1.4.16-lte-lab.4" else "1.4.17-beta.1"
         buildConfigField("boolean", "LTE_PAIR_TRIAL", ltePairTrial.toString())
         buildConfigField("String", "COMMIT", "\"${git("rev-parse", "--short=8", "HEAD") ?: "unknown"}\"")
     }

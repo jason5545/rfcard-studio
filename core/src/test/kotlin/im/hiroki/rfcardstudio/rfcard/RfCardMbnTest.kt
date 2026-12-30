@@ -2,6 +2,7 @@ package im.hiroki.rfcardstudio.rfcard
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -93,6 +94,26 @@ class RfCardMbnTest {
         assertArrayEquals(raw, RfCardZlib.decompress(efs, 5))
         // The EFS file is the MBN item minus byte 1; nothing is recompressed.
         assertArrayEquals(mbn.copyOfRange(0, 1) + mbn.copyOfRange(2, mbn.size), efs)
+    }
+
+    @Test
+    fun stockPairUsesTheExactNamesInTheActiveMbn() {
+        fun dat(name: String) = RfCardMbn.Dat("/rfc/$name.dat", "$name.dat", byteArrayOf(), name.toByteArray())
+        val short = listOf(dat("0542_0_res"), dat("0542_0_cmn"))
+        val long = listOf(dat("0542_0_0_res"), dat("0542_0_0_cmn"))
+        for (pair in listOf(short, long)) {
+            val stock = RfCardMbn.stockPair("0542", pair.reversed() + dat("device_lut/0001"))!!
+            assertEquals(pair[0].path, stock.paths.res)
+            assertEquals(pair[1].path, stock.paths.cmn)
+            assertArrayEquals(pair[0].efs, stock.res)
+            assertArrayEquals(pair[1].efs, stock.cmn)
+            assertNull(RfCardMbn.stockPair("0541", pair))
+            assertNull(RfCardMbn.stockPair("0542", pair.take(1)))
+            assertNull(RfCardMbn.stockPair("0542", pair + pair.first()))
+        }
+        assertNull(RfCardMbn.stockPair("0542", short + long))
+        assertNull(RfCardMbn.stockPair("0542", listOf(short[0], long[1])))
+        assertNull(RfCardMbn.stockPair("0542", listOf(dat("0542_0_1_res"), dat("0542_0_1_cmn"))))
     }
 
     @Test

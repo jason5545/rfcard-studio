@@ -11,19 +11,21 @@ window only while the phone can still open DIAG and the modem answers EFS reques
    files were absent. An override containing the original pair is a different state.
 2. In **Backups**, select a date and check the card, state and combo counts. Use a modified pair only if it
    previously worked on this phone. Confirm **Restore**. Restoring an absent pair removes both files.
-   **Remove the override** also does this without needing a backup or the firmware files.
+   **Remove the override** also works without the firmware files when only one naming scheme is present.
+   If both `_0` and `_0_0` files exist for the same card, supply the matching firmware so the app can select the right pair.
 3. Wait for the read-back result. On a partial write or a removal error, read the phone again and check for
    leftover files before restarting. Restart the phone (or leave factory test mode) for changes to take effect.
 
 Backups are under `replaced/` in the desktop app's data folder. Each new directory holds the files present
-and a manifest. Its SHA-256 values cover the hardware scan, each file and, for a pair, the original RF files
+and a manifest. Backups for `_0_0` paths record both filenames, even for an absent pair. Older manifests apply only
+to `_0` paths. The SHA-256 values cover the hardware scan, each file and, for a pair, the original RF files
 from the selected firmware. The app checks the saved contents again before restoring. It also re-reads the
 scan and the live files in the same DIAG session used for the change. A failed backup stops the operation.
 
 A hardware scan can match more than one handset. The hashes check consistency, not ownership, provenance or
 modem stability. Keep the folder private. The list disables older backups without a manifest, incomplete or
 unreadable pairs, and pairs without matching original files. This includes a changed cmn that requires an
-Android calibration module. Removal remains available without the firmware. No write is atomic across both
+Android calibration module. No write is atomic across both
 files and there is no automatic rollback after losing the connection.
 
 ## Why this does not cover the modem partitions

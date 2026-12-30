@@ -8,6 +8,7 @@ import im.hiroki.rfcardstudio.diag.FakeModem
 import im.hiroki.rfcardstudio.rfcard.RfCardDonor
 import im.hiroki.rfcardstudio.rfcard.RfCardInspect
 import im.hiroki.rfcardstudio.rfcard.RfCardMbn
+import im.hiroki.rfcardstudio.rfcard.RfCardPhone
 import im.hiroki.rfcardstudio.rfcard.RfCardRffe
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -144,6 +145,68 @@ class StudioTest {
         }
     }
 
+    /** CPH2653_15.0.0.864 的原廠卡放在 RFCARD_FIXTURES/mbn-op13-15，模擬數據機只提供卡號。 */
+    @Test
+    fun oxygen15UsesTheMbnPathsEvenWhenTheOtherPairExists() {
+        val folder = File(fixtures(), "mbn-op13-15")
+        assumeTrue(File(folder, "rf_config_0542_0_0.mbn").isFile)
+        val scan = java.nio.ByteBuffer.allocate(28).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(8, 11).putInt(12, 542).array()
+        val other = RfCardPhone.DatPaths("0542")
+        val modem = FakeModem().apply {
+            files[RfCardPhone.SCAN_PATH] = scan
+            files[other.res] = byteArrayOf(1)
+            files[other.cmn] = byteArrayOf(2)
+        }
+        val data = Files.createTempDirectory("rfcard-studio-0542").toFile()
+        val store = prefs()
+        try {
+            val studio = Studio(store, opener(modem), data)
+            studio.change(Settings(cardsFrom = CardsFrom.FOLDER, folder = folder.path))
+            studio.check()
+            val phone = studio.settle().phone!!
+            val cards = phone.cards!!
+            assertEquals(RfCardPhone.DatPaths("0542", doubleZero = true), phone.paths)
+            assertEquals(RfCardInspect.InPlace.None, cards.inPlace)
+            // 原始 NR-CA 表有 67 筆，RfCardInspect 略過名稱含底線的一筆。
+            assertEquals(RfCardInspect.Counts(132, 64, 66), cards.stock.counts)
+            studio.writeStock()
+            val written = studio.settle()
+            assertEquals(RfCardInspect.InPlace.Stock, written.phone!!.cards!!.inPlace)
+            assertArrayEquals(cards.stockRes, modem.files["/rfc/0542_0_0_res.dat"])
+            assertArrayEquals(cards.stockCmn, modem.files["/rfc/0542_0_0_cmn.dat"])
+            val different = Phone(other, scan, null, null, cards)
+            assertTrue(!OverrideBackups(data).list(different).single().restorable)
+            studio.remove()
+            val removed = studio.settle()
+            val saved = removed.backups.first()
+            assertEquals(OverrideBackup.Kind.STOCK, saved.kind)
+            assertArrayEquals(cards.stockRes, File(saved.folder, "0542_0_0_res.dat").readBytes())
+            assertArrayEquals(cards.stockCmn, File(saved.folder, "0542_0_0_cmn.dat").readBytes())
+            assertEquals(setOf(RfCardPhone.SCAN_PATH, other.res, other.cmn), modem.files.keys)
+            studio.restore(saved)
+            assertEquals(RfCardInspect.InPlace.Stock, studio.settle().phone!!.cards!!.inPlace)
+            assertArrayEquals(byteArrayOf(1), modem.files[other.res])
+            assertArrayEquals(byteArrayOf(2), modem.files[other.cmn])
+            studio.change(Settings(cardsFrom = CardsFrom.FOLDER, folder = ""))
+            studio.check()
+            val ambiguous = studio.settle()
+            assertNull(ambiguous.phone)
+            assertEquals(Problem.CARD_FILE_MISSING, (ambiguous.notice as Notice.Failed).problem)
+            modem.files.remove(other.res)
+            modem.files.remove(other.cmn)
+            studio.check()
+            val recovery = studio.settle().phone!!
+            assertNull(recovery.cards)
+            assertEquals(phone.paths, recovery.paths)
+            studio.remove()
+            assertEquals(Notice.What.REMOVED, (studio.settle().notice as Notice.Done).what)
+            assertEquals(setOf(RfCardPhone.SCAN_PATH), modem.files.keys)
+        } finally {
+            store.removeNode()
+            data.deleteRecursively()
+        }
+    }
+
     /** Without the card files the card is still named and an override can still be removed. */
     @Test
     fun removesWithoutCardFiles() {
@@ -206,10 +269,10 @@ class StudioTest {
             assertEquals(Problem.PHONE_CHANGED, (studio.settle().notice as Notice.Failed).problem)
             assertTrue(!modem.dirty)
             val history = OverrideBackups(data)
-            assertTrue(!history.list(Phone("0542", savedScan, null, null, cards)).single().restorable)
-            assertTrue(history.list(Phone("0355", scan, null, null, cards)).isEmpty())
+            assertTrue(!history.list(Phone(RfCardPhone.DatPaths("0542"), savedScan, null, null, cards)).single().restorable)
+            assertTrue(history.list(Phone(RfCardPhone.DatPaths("0355"), scan, null, null, cards)).isEmpty())
             val other = Cards(cards.files, cards.stockRes + 1, cards.stockCmn, cards.stock, cards.inPlace, null)
-            assertTrue(!history.list(Phone("0542", scan, null, null, other)).single().restorable)
+            assertTrue(!history.list(Phone(RfCardPhone.DatPaths("0542"), scan, null, null, other)).single().restorable)
             val legacy = File(data, "replaced/0542-20261220-121212").apply { mkdirs() }
             File(legacy, "0542_0_res.dat").writeBytes(cards.stockRes)
             File(legacy, "0542_0_cmn.dat").writeBytes(cards.stockCmn)

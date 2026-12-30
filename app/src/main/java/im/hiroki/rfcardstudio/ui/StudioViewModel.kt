@@ -93,7 +93,7 @@ internal typealias SubbandSource = RfCardSubband.Source
 
 /** The phone's card and what the modem's file system holds for it. */
 class Phone(
-    val card: String,
+    val paths: RfCardPhone.DatPaths,
     val scan: ByteArray,
     val stockRes: ByteArray,
     val stockCmn: ByteArray,
@@ -113,7 +113,9 @@ class Phone(
      * and no UL CA across bands, on the card or from the app. The China Ace 6T's 0355 (2026-12-21).
      */
     val oneTransmitChain: Boolean = false,
-)
+) {
+    val card get() = paths.card
+}
 
 /** A build picked to look at, not written yet. */
 class Preview(
@@ -400,15 +402,16 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         val path = cards[card] ?: throw StudioError(StudioError.Kind.CARD_FILE_MISSING, card)
         val dats = RfCardMbn.rfcardDats(PhoneCards.read(listOf(path)).getValue(path))
-        fun stock(of: String) = dats.firstOrNull { it.path == of }?.efs ?: throw StudioError(StudioError.Kind.CARD_FILE_MISSING, of)
-        val stockRes = stock(RfCardPhone.resPath(card))
-        val stockCmn = stock(RfCardPhone.cmnPath(card))
-        val (res, cmn) = ModemHelper.open(app).use { it.read(RfCardPhone.resPath(card)) to it.read(RfCardPhone.cmnPath(card)) }
+        val stock = RfCardMbn.stockPair(card, dats)
+            ?: throw StudioError(StudioError.Kind.CARD_FILE_MISSING, "$card: no unique matching RES/CMN pair in MBN")
+        val stockRes = stock.res
+        val stockCmn = stock.cmn
+        val (res, cmn) = ModemHelper.open(app).use { it.read(stock.paths.res) to it.read(stock.paths.cmn) }
         val subband = lookSubband(card, cards, cmn)
         // A sub-band cmn is this app's only while its calibration is in place; else it reads as not ours, to be removed.
         val knownCmn = if (subband?.inPlace == true && subband.active) cmn!! else stockCmn
         val phone = Phone(
-            card, scan, stockRes, stockCmn, RfCardInspect.contents(stockRes),
+            stock.paths, scan, stockRes, stockCmn, RfCardInspect.contents(stockRes),
             RfCardInspect.inPlace(res, cmn, stockRes, knownCmn), res, cmn, ModemRestart.refusal() == null, subband,
             builtInPack = compatiblePack(cards.keys, stockRes),
             oneTransmitChain = RfCardEndc.oneTransmitChain(RfCardZlib.decompress(stockCmn, 5)),
@@ -422,7 +425,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         val channels = if (subband?.secondaryOnly == true) readChannels().let { UpperB28.channels(wantedChannels(it), it, saved.getBoolean(UPPER_MAIN, false)) } else null
         val chinaSim = ChinaPhone.newBandsOnly(PhoneHardware.model(), simOperators())
         // A test that broke off is asked about again: the build it was trying may be the one in place.
-        val broken = brokenTest()
+        val broken = brokenTest(phone)
         current.update {
             it.copy(
                 channels = channels, phone = phone, options = subBands?.let { on -> it.options.copy(subBands = on) } ?: it.options,
@@ -669,7 +672,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun put(phone: Phone, res: ByteArray, cmn: ByteArray, subBands: Boolean): Boolean = ModemHelper.open(app).use { helper ->
         if (subBands) putChannels(helper)
         try {
-            override(helper).write(phone.card, res, cmn)
+            override(helper).write(phone.paths, res, cmn)
         } catch (failure: RfCardOverride.Failed) {
             runCatching { helper.commit() }
             throw StudioError(
@@ -730,7 +733,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         val phone = current.value.phone ?: return
         run(Step.REMOVING) {
             val synced = ModemHelper.open(app).use { helper ->
-                override(helper).remove(phone.card)
+                override(helper).remove(phone.paths)
                 helper.commit()
             }
             finish(phone, Notice.What.REMOVED, synced)
@@ -762,8 +765,14 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         .associate { it.substringBefore('=').toInt() to it.substringAfter('=') }
 
     /** A test that broke off: its plan and baseline as last kept. */
-    private fun brokenTest(): FiveGAddBack.Saved? = runCatching {
+    private fun brokenTest(phone: Phone): FiveGAddBack.Saved? = runCatching {
         val plan = FiveGAddBack.Plan.parse(testFile("plan.txt").readText()) ?: return null
+        // 換過韌體後，不能把中斷前的備份寫到另一對 EFS 路徑。舊版只用 _0。
+        val header = org.json.JSONObject(testFile("header.json").readText())
+        if (header.getString("card") != phone.card ||
+            header.optString("res_path", RfCardPhone.DatPaths(phone.card).res) != phone.paths.res ||
+            header.getJSONObject("builds").getString("stock_res_sha256") != sha256(phone.stockRes)
+        ) return null
         FiveGAddBack.Saved(plan, servingOf(testFile("baseline.txt").readText()), testFile("steps.jsonl").readLines().count { it.isNotBlank() })
     }.getOrNull()
 
@@ -795,11 +804,11 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         run(Step.TESTING) {
             current.update { it.copy(addBack = AddBack.Running(null)) }
             try {
-                runAddBack(phone, if (resume) brokenTest() else null, end)
+                runAddBack(phone, if (resume) checkNotNull(brokenTest(phone)) { "the saved test does not match this card" } else null, end)
             } catch (failure: Exception) {
                 // The build in place may be one that was being tried: the plan is kept, and the person is asked again.
                 runCatching { look() }
-                current.update { it.copy(addBack = brokenTest()?.let { test -> AddBack.Interrupted(test.plan.trials, test.plan.undecided.size) }) }
+                current.update { it.copy(addBack = brokenTest(phone)?.let { test -> AddBack.Interrupted(test.plan.trials, test.plan.undecided.size) }) }
                 throw failure
             }
         }
@@ -858,7 +867,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
                             "device" to Build.DEVICE, "project" to PhoneHardware.project(), "firmware" to Build.DISPLAY, "android" to Build.VERSION.RELEASE,
                             "baseband" to Build.getRadioVersion().orEmpty(), "chip" to PhoneHardware.property("ro.soc.model"),
                         ),
-                        "sim_operators" to simOperators(), "card" to phone.card,
+                        "sim_operators" to simOperators(), "card" to phone.card, "res_path" to phone.paths.res,
                         "switches" to linkedMapOf(
                             "ul_ca" to options.ulCa, "lower_mimo" to options.lowerMimo, "endc" to options.endc, "nrca" to options.nrca,
                             "sub_bands" to pair(kept).subBands,
@@ -889,7 +898,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
                         return sha256(res)
                     }
                     ModemHelper.open(app).use { helper ->
-                        override(helper).remove(phone.card)
+                        override(helper).remove(phone.paths)
                         helper.commit()
                     }
                     return ""
@@ -1009,8 +1018,8 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         files["experiment.json"] = "{\"format\":1,\"header\":$header,\"steps\":[${steps.joinToString(",")}],\"result\":$result}".toByteArray()
         files["README.md"] = app.assets.open("addback-README.md").use { it.readBytes() }
         state.phone?.let { phone ->
-            phone.res?.let { files[RfCardPhone.resPath(phone.card).substringAfterLast('/')] = it }
-            phone.cmn?.let { files[RfCardPhone.cmnPath(phone.card).substringAfterLast('/')] = it }
+            phone.res?.let { files[phone.paths.resName] = it }
+            phone.cmn?.let { files[phone.paths.cmnName] = it }
         }
         ReportDone(DiagnosticReport.save(app, text, files))
     } catch (failure: Exception) {
@@ -1069,8 +1078,8 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
                 val state = current.value
                 val files = LinkedHashMap<String, ByteArray>()
                 state.phone?.let { phone ->
-                    phone.res?.let { files[RfCardPhone.resPath(phone.card).substringAfterLast('/')] = it }
-                    phone.cmn?.let { files[RfCardPhone.cmnPath(phone.card).substringAfterLast('/')] = it }
+                    phone.res?.let { files[phone.paths.resName] = it }
+                    phone.cmn?.let { files[phone.paths.cmnName] = it }
                 }
                 ReportDone(DiagnosticReport.save(app, reportText(state), files))
             } catch (failure: Exception) {
@@ -1096,6 +1105,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             appendLine("Card: not read" + (state.legacy?.let { " (SM8650 cards, base ${it.base})" } ?: ""))
         } else {
             appendLine("Card: ${phone.card}, as shipped ${counts(phone.stock.counts)}")
+            appendLine("MBN paths: ${phone.paths.res}, ${phone.paths.cmn}")
             val inPlace = when (val p = phone.inPlace) {
                 is RfCardInspect.InPlace.Modified -> "modified, ${counts(p.contents.counts)}"
                 else -> p.toString()

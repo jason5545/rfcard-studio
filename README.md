@@ -79,7 +79,9 @@ The table compares the number of records on the stock card and in the override. 
 
 ### OnePlus 13
 
-China hardware on the international ROM (CPH2653). Every version below was checked offline on all 43 cards.
+China hardware on the international ROM (CPH2653). **The same card number can use different files.** On `15.0.0.864`, card 0542 uses `0542_0_0_res.dat` and `0542_0_0_cmn.dat`. On `16.0.10.600`, both names have one fewer `_0`. Versions 1.4.15 and 1.4.16 only recognize the shorter names. The current code follows the paths in the MBN. All 24 cards from `15.0.0.864` passed offline tests. An override on a phone running that build remains unverified.
+
+Every version below was checked offline on all 43 cards.
 
 - Up to 1.1.3: twelve Taiwan combos only (186 LTE CA, 238 EN-DC). Written, ran normally.
 - 1.2.2 (797 LTE CA, 500 EN-DC): the modem crash-looped whenever the network set up some of its combos. Some rows gave two bands one receiver, which no stock row does.

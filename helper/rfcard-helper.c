@@ -17,7 +17,7 @@
  * Only files under /rfc/, the RF calibration files /nv/item_files/rfnv/000NNNNN, the LTE band limits
  * (/nv/item_files/modem/lte/ML1/update_band_range) and the LTE channel blacklists
  * (/nv/item_files/modem/lte/rrc/efs/blacklist_freq_list, one per SIM slot) can be read. Only an RF card's
- * pair (/rfc/NNNN_0_res.dat, /rfc/NNNN_0_cmn.dat) and those blacklists can be written or deleted, a blacklist only whole
+ * pair (NNNN_0 or NNNN_0_0 with _res.dat or _cmn.dat under /rfc/) and those blacklists can be written or deleted, a blacklist only whole
  * and only as a short list of LTE channels: the modem's other NV items, IMEI and calibration cannot be changed
  * whatever the app asks. The calibration is read to tell which variant of the NV backup the modem
  * restored (the sub-band twins' calibration comes from the backups, never from writes here).
@@ -98,7 +98,8 @@ static int readable(const char *path) {
 static int writable(const char *path) {
     if (strncmp(path, "/rfc/", 5)) return 0;
     for (int i = 5; i < 9; i++) if (path[i] < '0' || path[i] > '9') return 0;
-    return !strcmp(path + 9, "_0_res.dat") || !strcmp(path + 9, "_0_cmn.dat");
+    return !strcmp(path + 9, "_0_res.dat") || !strcmp(path + 9, "_0_cmn.dat") ||
+           !strcmp(path + 9, "_0_0_res.dat") || !strcmp(path + 9, "_0_0_cmn.dat");
 }
 
 #define CHANNELS_MAX 16

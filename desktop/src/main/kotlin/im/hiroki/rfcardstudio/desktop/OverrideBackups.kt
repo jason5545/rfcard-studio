@@ -1,7 +1,6 @@
 package im.hiroki.rfcardstudio.desktop
 
 import im.hiroki.rfcardstudio.rfcard.RfCardInspect
-import im.hiroki.rfcardstudio.rfcard.RfCardPhone
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -22,13 +21,13 @@ data class OverrideBackup(
 internal class OverrideBackups(data: File) {
     private val root = File(data, "replaced")
     private val format = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS")
-    private fun res(folder: File, card: String) = File(folder, RfCardPhone.resPath(card).substringAfterLast('/'))
-    private fun cmn(folder: File, card: String) = File(folder, RfCardPhone.cmnPath(card).substringAfterLast('/'))
     private fun ByteArray?.sha() = this?.let { MessageDigest.getInstance("SHA-256").digest(it).toHexString() } ?: "-"
 
     // The scan describes the hardware, not a unique handset. Bind a pair to the original card files as well.
     private fun manifest(phone: Phone, res: ByteArray?, cmn: ByteArray?): String = buildString {
         appendLine("card=${phone.card}")
+        // 保留舊版單零備份的原始格式。即使沒有覆寫檔，也只能還原到同一對路徑。
+        if (phone.paths.doubleZero) appendLine("paths=${phone.paths.resName},${phone.paths.cmnName}")
         appendLine("scan=${phone.scan.sha()}")
         appendLine("res=${res.sha()}")
         appendLine("cmn=${cmn.sha()}")
@@ -42,8 +41,8 @@ internal class OverrideBackups(data: File) {
         Files.createDirectories(root.toPath())
         val name = phone.card + "-" + LocalDateTime.now().format(format)
         val folder = Files.createTempDirectory(root.toPath(), "$name-").toFile()
-        phone.res?.let { res(folder, phone.card).writeBytes(it) }
-        phone.cmn?.let { cmn(folder, phone.card).writeBytes(it) }
+        phone.res?.let { File(folder, phone.paths.resName).writeBytes(it) }
+        phone.cmn?.let { File(folder, phone.paths.cmnName).writeBytes(it) }
         val contents = manifest(phone, phone.res, phone.cmn)
         File(folder, "manifest.txt").writeText(contents)
         check(read(folder, phone).manifest == contents)
@@ -59,8 +58,8 @@ internal class OverrideBackups(data: File) {
             return if (Files.notExists(file.toPath())) null else file.readBytes()
         }
         val saved = checkNotNull(load(File(folder, "manifest.txt"))).decodeToString()
-        val res = load(res(folder, phone.card))
-        val cmn = load(cmn(folder, phone.card))
+        val res = load(File(folder, phone.paths.resName))
+        val cmn = load(File(folder, phone.paths.cmnName))
         require(saved == manifest(phone, res, cmn))
         return Snapshot(saved, res, cmn)
     }
