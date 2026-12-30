@@ -231,6 +231,10 @@ private fun Sources(choice: RfCardDonor.Choice, picked: RfCardDonor.Candidate, i
         for (candidate in choice.ranked.filter { it.result.accepted }) FilterChip(picked === candidate, { onPick(candidate) }, { Text(candidate.card) }, enabled = idle)
     }
     val summary = picked.result.summary ?: return@Part
+    if (summary.experimentalPairs.isNotEmpty()) {
+        Text(stringResource(R.string.lte_pair_count, summary.experimentalPairs.size), style = MaterialTheme.typography.titleSmall)
+        Quiet(summary.experimentalPairs.keys.joinToString("\n"))
+    }
     if (picked === choice.merged) {
         val cards = summary.addedByDonor.keys + summary.endc?.addedByDonor.orEmpty().keys + summary.nrca?.addedByDonor.orEmpty().keys
         Column(Modifier.fillMaxWidth()) {
@@ -282,6 +286,11 @@ private fun SourceRow(values: List<String>, header: Boolean = false) {
 private fun LookFor(state: UiState, idle: Boolean, onChange: (Options) -> Unit, onTest: () -> Unit) = Part(R.string.options) {
     val options = state.options
     val pack = state.phone?.builtInPack
+    if (BuildConfig.LTE_PAIR_TRIAL) {
+        SwitchRow(R.string.option_lte_pair, stringResource(R.string.option_lte_pair_note), options.experimentalLtePairs, idle) {
+            onChange(options.copy(experimentalLtePairs = it))
+        }
+    }
     SwitchRow(R.string.option_endc, stringResource(R.string.option_endc_note), options.endc, idle) { onChange(options.copy(endc = it)) }
     SwitchRow(R.string.option_nrca, stringResource(R.string.option_nrca_note), options.nrca, idle) { onChange(options.copy(nrca = it)) }
     if (pack != null) {

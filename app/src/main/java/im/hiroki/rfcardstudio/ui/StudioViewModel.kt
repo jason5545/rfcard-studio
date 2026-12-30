@@ -137,6 +137,7 @@ data class Options(
     val subBands: Boolean = false,
     /** 只在「全部合併」時用內建資料補上 EN-DC 和 NR-CA。 */
     val useBuiltInPack: Boolean = false,
+    val experimentalLtePairs: Boolean = false,
 )
 
 sealed interface Notice {
@@ -291,6 +292,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             nrca = saved.getBoolean("nrca", d.nrca),
             subBands = saved.getBoolean("sub_bands", d.subBands),
             useBuiltInPack = saved.getBoolean("more_cards", d.useBuiltInPack),
+            experimentalLtePairs = BuildConfig.LTE_PAIR_TRIAL && saved.getBoolean("lte_pair_trial", true),
         )
     }
 
@@ -301,6 +303,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         .putBoolean("nrca", options.nrca)
         .putBoolean("sub_bands", options.subBands)
         .putBoolean("more_cards", options.useBuiltInPack)
+        .apply { if (BuildConfig.LTE_PAIR_TRIAL) putBoolean("lte_pair_trial", options.experimentalLtePairs) }
         .apply()
 
     /** Another phone's EN-DC and NR-CA combos, which come with the app. */
@@ -608,6 +611,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             val choice = RfCardDonor.choose(
                 phone.card, base, cards, null, phone.scan, null, options.ulCa, options.lowerMimo, options.endc, options.nrca, fiveGOnly,
                 fiveGNewBandsOnly = held != null, fiveGHeldBands = held?.let(FiveGAddBack::wholeBands),
+                experimentalLtePairs = options.experimentalLtePairs,
             )
             val preview = (choice.merged ?: choice.best)?.let { preview(it, phone) }
             current.update { it.copy(choice = choice, preview = preview) }
@@ -811,6 +815,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         fun make(whole: Collection<String>?): RfCardGenerator.Result = RfCardGenerator.generate(
             base, donors, null, options.ulCa, options.lowerMimo, options.endc, cache, options.nrca, more,
             fiveGNewBandsOnly = whole != null, fiveGWholeBands = FiveGAddBack.wholeBands(whole.orEmpty()),
+            experimentalLtePairs = options.experimentalLtePairs,
         ).also { check(it.accepted) { "the build was rejected: ${it.rejections.joinToString("; ")}" } }
         fun pair(result: RfCardGenerator.Result) = checkNotNull(preview(RfCardDonor.Candidate(RfCardDonor.MERGED, result, null, null), phone)) { "the build has no res" }
         val whole = make(null)
@@ -1087,6 +1092,9 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             phone.subband?.let { appendLine("Sub-bands: module ${it.module?.state ?: "none"}, in place ${it.inPlace}, source ${it.donor ?: "none"}, unsupported ${it.unsupported ?: "no"}") }
         }
         appendLine("Switches: ${state.options}")
+        state.preview?.candidate?.result?.summary?.experimentalPairs?.forEach { (expression, ids) ->
+            appendLine("Experimental LTE: $expression 5.31=$ids")
+        }
         state.channels?.let { appendLine("Upper B28 channels: wanted ${it.wanted}, as main carrier ${it.main}") }
         appendLine()
         appendLine("Last restart by this app: ${lastRestart.ifEmpty { "none since the app was opened" }}")

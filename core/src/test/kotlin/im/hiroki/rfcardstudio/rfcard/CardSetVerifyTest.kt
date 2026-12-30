@@ -50,6 +50,8 @@ private const val MERGED_NEW = "merged+new"
 private const val MERGED_SOME = "merged+some"
 
 class CardSetVerifyTest {
+    // 與手機一致，只對合併版啟用實驗選路，單卡照原來的方式排名。
+    private val trialPairs = System.getenv("RFCARD_VERIFY_LTE_PAIRS") == "1"
     private val sortVariants = System.getenv("RFCARD_SORT_VARIANTS") != "0"
 
 
@@ -122,6 +124,7 @@ class CardSetVerifyTest {
             nrca = RfCardGenerator.DEFAULT_NRCA, fiveGOnly = fiveGOnly, fiveGNewBandsOnly = fiveGNewBandsOnly,
             fiveGWholeBands = FiveGAddBack.wholeBands(fiveGWholeBands),
             sortVariants = sortVariants,
+            experimentalLtePairs = trialPairs && (donors.size > 1 || fiveGOnly.isNotEmpty()),
         )
 
     /**

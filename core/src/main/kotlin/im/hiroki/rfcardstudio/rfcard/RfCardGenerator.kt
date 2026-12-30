@@ -179,6 +179,8 @@ object RfCardGenerator {
         val nrca: RfCardNrca.Summary? = null,
         /** Donor → LTE records it added, in the order the donors were given (summary "added_by_donor"). */
         val addedByDonor: Map<String, Int> = emptyMap(),
+        /** 只列這次額外配出的雙頻組合和手機原廠 5.31 資源索引。 */
+        val experimentalPairs: Map<String, List<Int>> = emptyMap(),
     ) {
         val descriptorsAppended: Int get() = descriptorsAfter - descriptorsBefore
         val mappingsAppended: Int get() = mappingsAfter - mappingsBefore
@@ -358,6 +360,7 @@ object RfCardGenerator {
         fiveGHeldBands: Set<Set<Pair<Int, Int>>>? = null,
         sortVariants: Boolean = true,
         preserveSinglePairs: Boolean = sortVariants,
+        experimentalLtePairs: Boolean = false,
     ): Result {
         require(donors.isNotEmpty()) { "no donor card" }
         require(fiveGNewBandsOnly || fiveGWholeBands.isEmpty() && fiveGHeldBands == null) { "fiveGWholeBands and fiveGHeldBands go with fiveGNewBandsOnly" }
@@ -420,6 +423,31 @@ object RfCardGenerator {
             planned += plans
             plans.forEach { taken.add(it.record) }
             left.forEach { (record, why) -> allDropped.putIfAbsent(record, why) }
+        }
+        // 等所有卡完成既有的選路與降階，才補仍然缺的雙頻列。保留原有的來源順序和所有已選組合。
+        val extraPairs = linkedMapOf<String, List<Int>>()
+        if (experimentalLtePairs) {
+            val planner = LtePairPlanner(baseTables, baseRows, baseResources, cardCmn(base))
+            val occupied = baseRows[38].orEmpty().mapTo(HashSet()) { row ->
+                row.dropLast(1).map { descriptorSignature(baseTables.descriptors[baseTables.mappings[it].first].bytes) }.sorted()
+            }
+            planned.filter { it.match.field == 38 }.forEach { plan ->
+                occupied.add(plan.descriptors.map { descriptorSignature(it.bytes) }.sorted())
+            }
+            val tried = hashSetOf<List<RouteSignature>>()
+            for (donor in donorCards) for (match in donor.matches) {
+                if (match.field != 38 || match.status != MatchStatus.UNIQUE || match.signature in occupied) continue
+                val record = withBaseQam(match.record, qam) ?: continue
+                if (record in taken || !tried.add(match.signature)) continue
+                val row = donor.index.rows.getValue(38)[match.donorRow!!]
+                val parts = row.dropLast(1).map { donor.index.descriptors[donor.index.mappings[it].first] }
+                val ids = planner.pick(parts) ?: continue
+                val expression = lteExpression(record.bytes)
+                planned.add(Planned(donor, match, ids.map { ResourcePick.existing(it) }, record, expression, parts, emptyList()))
+                taken.add(record)
+                occupied.add(match.signature)
+                extraPairs[expression] = ids
+            }
         }
         // What one donor could not give but another did is not left out.
         val dropped = allDropped.filterKeys { it !in taken || it in baseRecordSet }
@@ -761,6 +789,7 @@ object RfCardGenerator {
             loweredRecords = planned.filter { it.loweredBands.isNotEmpty() }.map { it.record }.distinct().size,
             endc = endcSummary,
             nrca = nrcaSummary,
+            experimentalPairs = extraPairs,
             addedByDonor = donorCards.associateTo(LinkedHashMap()) { donor ->
                 donor.card to planned.filter { it.donor === donor }.map { it.record }.distinct().size
             },

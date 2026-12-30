@@ -418,7 +418,7 @@ object RfCardEndc {
     )
 
     /** sig_path → receive chain byte, LNA inputs and antenna switch states, from a card's cmn (res_endc.py cmn_paths). */
-    internal fun cmnPaths(cmnRaw: ByteArray): Map<Int, CmnPath> {
+    internal fun cmnPaths(cmnRaw: ByteArray, includeDevice49: Boolean = false): Map<Int, CmnPath> {
         val out = HashMap<Int, CmnPath>()
         for ((path, chain) in cmnPathChains(cmnRaw)) {
             var receive: Int? = null
@@ -436,7 +436,7 @@ object RfCardEndc {
                 val kind = values[1] ?: 0
                 val device = values[2] ?: 0
                 val port = values[3] ?: 0
-                if (kind == 0 && device == 48 && setting.isNotEmpty() && receive == null) {
+                if (kind == 0 && (device == 48 || includeDevice49 && device == 49) && setting.isNotEmpty() && receive == null) {
                     receive = setting[0].toInt() and 0xFF
                 } else if (kind == 13) {
                     lna.add(device to port)

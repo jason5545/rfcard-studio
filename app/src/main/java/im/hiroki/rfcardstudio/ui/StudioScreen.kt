@@ -241,6 +241,11 @@ private fun ActionBar(state: UiState, model: StudioViewModel, onAsk: (Ask) -> Un
                         }
                         phone == null -> Action(R.string.check_again, onClick = model::check)
                         preview != null && !preview.same -> {
+                            val extra = preview.candidate.result.summary?.experimentalPairs.orEmpty()
+                            if (extra.isNotEmpty()) {
+                                Text(stringResource(R.string.lte_pair_count, extra.size),
+                                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                            }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.not_written), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 TextButton(model::discard) { Text(stringResource(R.string.discard)) }
@@ -258,7 +263,8 @@ private fun ActionBar(state: UiState, model: StudioViewModel, onAsk: (Ask) -> Un
                         else -> {
                             if (preview?.same == true) Text(stringResource(R.string.result_same), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             // Once the phone has more, looking again is not the thing to push.
-                            Action(R.string.build, true, quiet = phone.inPlace is InPlace.Modified, onClick = model::build)
+                            val label = if (now.options.experimentalLtePairs) R.string.build_lte_pair else R.string.build
+                            Action(label, true, quiet = phone.inPlace is InPlace.Modified, onClick = model::build)
                         }
                     }
                 }

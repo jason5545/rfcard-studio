@@ -85,6 +85,7 @@ object RfCardDonor {
         fiveGWholeBands: Set<Set<Pair<Int, Int>>> = emptySet(),
         fiveGHeldBands: Set<Set<Pair<Int, Int>>>? = null,
         sortVariants: Boolean = true,
+        experimentalLtePairs: Boolean = false,
     ): Choice {
         var scanProblem: String? = null
         val phone = if (scan == null) {
@@ -133,6 +134,7 @@ object RfCardDonor {
         val merged = if (order.isEmpty() || order.size < 2 && extra.isEmpty()) null else {
             val result = RfCardGenerator.generate(
                 base, order.map { it.card to candidates.getValue(it.card) }, targets, ulCa, lowerMimo, endc, cache, nrca, extra, fiveGNewBandsOnly, fiveGWholeBands, fiveGHeldBands, sortVariants,
+                experimentalLtePairs = experimentalLtePairs,
             )
             if (result.accepted) Candidate(MERGED, result, null, null) else null
         }

@@ -14,6 +14,10 @@
 #   --region picks the OTA region (CN, EU, GLO, IN, ...; oplus-ota asks for CN when it is left out), so CPH2581
 #   needs --region GLO or EU; the cache folder is then MODEL-REGION.
 #
+# For the Android trial build (./gradlew -PltePairTrial=true :app:assembleRelease), run
+#   RFCARD_VERIFY_LTE_PAIRS=1 tools/verify-cards.sh SOURCE --parity none
+# Only merged builds use the experimental LTE pair planner. The Python reference lacks this step.
+#
 # --bases limits the phone cards checked (default: every card). --parity N rebuilds the merged and best single build
 # of N bases spread by card size with res_twca_routes.py (default 4; "all" for every base, "none" to skip); --tools
 # names qcom-rfcard-efs-override/tools (default ~/GitHub/qcom-rfcard-efs-override/tools).
