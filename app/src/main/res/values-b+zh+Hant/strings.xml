@@ -51,6 +51,9 @@
     <string name="restart_modem">重新啟動數據機</string>
     <string name="build">尋找組合</string>
     <string name="options_reset">還原選項</string>
+    <string name="option_cmn">實驗性 CMN 合成</string>
+    <string name="option_cmn_note">全部合併後，用手機的射頻路徑組出缺少的 LTE 資源。這些組合尚未實機驗證。關閉後只保留原本的實驗選路。</string>
+    <string name="cmn_pair_count">CMN 合成另加 %1$d 筆 LTE CA，尚未實測</string>
     <string name="option_lte_pair">實驗性 LTE 雙頻選路</string>
     <string name="option_lte_pair_note">選「全部合併」時，用手機原有的資源補上 LTE 雙頻組合。新增的路由尚未實測。</string>
     <string name="build_lte_pair">尋找組合（含實驗性 LTE 選路）</string>

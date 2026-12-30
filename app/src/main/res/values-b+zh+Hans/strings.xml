@@ -51,6 +51,9 @@
     <string name="restart_modem">重启基带</string>
     <string name="build">查找组合</string>
     <string name="options_reset">还原选项</string>
+    <string name="option_cmn">实验性 CMN 合成</string>
+    <string name="option_cmn_note">合并全部卡片后，使用手机的射频路径生成缺少的 LTE 资源。这些组合尚未在真机上验证。关闭后仅保留原有的实验性选路。</string>
+    <string name="cmn_pair_count">CMN 合成额外添加了 %1$d 个 LTE CA 组合，尚未实测</string>
     <string name="option_lte_pair">实验性 LTE 双频选路</string>
     <string name="option_lte_pair_note">选择“全部合并”时，用手机原有的资源补充 LTE 双频组合。新增的路由尚未实测。</string>
     <string name="build_lte_pair">查找组合（含实验性 LTE 选路）</string>

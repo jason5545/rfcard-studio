@@ -18,6 +18,7 @@
 #   RFCARD_VERIFY_LTE_PAIRS=1 tools/verify-cards.sh SOURCE --parity none
 # Only merged builds use the experimental LTE pair planner. With Python tools at bb27cb0 or later,
 # --parity N also compares these builds with --experimental-lte-pairs.
+# Add RFCARD_VERIFY_CMN=1 for the trial CMN pass (Python reference d10e831 or later).
 #
 # --bases limits the phone cards checked (default: every card). --parity N rebuilds the merged and best single build
 # of N bases spread by card size with res_twca_routes.py (default 4; "all" for every base, "none" to skip); --tools

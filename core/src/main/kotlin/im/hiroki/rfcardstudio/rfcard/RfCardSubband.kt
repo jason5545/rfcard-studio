@@ -855,6 +855,20 @@ object RfCardSubband {
      */
     private fun recordPaths(record: IntArray) = (record[14] and 0xFFF) to ((record[14] shr 12) or ((record[15] and 0xFF) shl 4))
 
+    /** 供 LTE 實驗選路使用。沿用 B28 解析器判讀兩種 RES 配置，未知格式不做合成。 */
+    internal fun lteFrontEnd(raw: ByteArray, cmn: ByteArray): LteCmnPaths {
+        val front = CmnFields(cmn)
+        val result = LteCmnPaths(front.paths.associateWith { front.record42(it) })
+        val f4 = entries(only(entries(raw), 4).value)
+        val layout = resLayout(f4)
+        val tables = bandTables(f4, LTE, layout)
+        for ((key, i) in tables.order) {
+            val records = tableRecords(tables.tables[i], layout.record)
+            result.index(key.second, requireNotNull(records[1]), records[2].orEmpty())
+        }
+        return result
+    }
+
     private fun setRecordPaths(record: IntArray, path: Int, txPath: Int) {
         record[14] = ((txPath and 0xF) shl 12) or path
         record[15] = (record[15] and 0xFF00) or (txPath shr 4)

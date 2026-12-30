@@ -51,6 +51,9 @@
     <string name="restart_modem">モデムを再起動</string>
     <string name="build">組み合わせを探す</string>
     <string name="options_reset">オプションを初期値に戻す</string>
+    <string name="option_cmn">CMN による合成（試験機能）</string>
+    <string name="option_cmn_note">すべてのカードを統合した後、端末の RF 経路から不足する LTE リソースを作成します。追加される組み合わせは実機で未検証です。オフにすると、従来の試験機能のみを使います。</string>
+    <string name="cmn_pair_count">CMN 合成で LTE CA をさらに %1$d 件追加（実機未検証）</string>
     <string name="option_lte_pair">LTE 2 バンドの経路探索（試験機能）</string>
     <string name="option_lte_pair_note">「すべて」を選んだときに、端末の既存リソースを使って LTE 2 バンドの組み合わせを追加します。追加した経路は実機で未検証です。</string>
     <string name="build_lte_pair">組み合わせを探す（試験機能を含む）</string>

@@ -235,6 +235,10 @@ private fun Sources(choice: RfCardDonor.Choice, picked: RfCardDonor.Candidate, i
         Text(stringResource(R.string.lte_pair_count, summary.experimentalPairs.size), style = MaterialTheme.typography.titleSmall)
         Quiet(summary.experimentalPairs.keys.joinToString("\n"))
     }
+    if (summary.cmnPairs.isNotEmpty()) {
+        Text(stringResource(R.string.cmn_pair_count, summary.cmnPairs.size), style = MaterialTheme.typography.titleSmall)
+        Quiet(summary.cmnPairs.keys.joinToString("\n"))
+    }
     if (picked === choice.merged) {
         val cards = summary.addedByDonor.keys + summary.endc?.addedByDonor.orEmpty().keys + summary.nrca?.addedByDonor.orEmpty().keys
         Column(Modifier.fillMaxWidth()) {
@@ -289,6 +293,10 @@ private fun LookFor(state: UiState, idle: Boolean, onChange: (Options) -> Unit, 
     if (BuildConfig.LTE_PAIR_TRIAL) {
         SwitchRow(R.string.option_lte_pair, stringResource(R.string.option_lte_pair_note), options.experimentalLtePairs, idle) {
             onChange(options.copy(experimentalLtePairs = it))
+        }
+        SwitchRow(R.string.option_cmn, stringResource(R.string.option_cmn_note),
+            options.experimentalLtePairs && options.experimentalCmn, idle && options.experimentalLtePairs) {
+            onChange(options.copy(experimentalCmn = it))
         }
     }
     SwitchRow(R.string.option_endc, stringResource(R.string.option_endc_note), options.endc, idle) { onChange(options.copy(endc = it)) }

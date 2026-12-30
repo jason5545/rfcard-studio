@@ -56,6 +56,15 @@ def python_build(tools, rf, base, donors, work, more=(), more_dir=None, new_only
     summary = out / "summary.json"
     if r.returncode or not summary.is_file():
         return None, (r.stderr.strip().splitlines() or [f"exit {r.returncode}"])[-1]
+    if "--experimental-lte-pairs" in cmd and os.getenv("RFCARD_VERIFY_CMN") == "1":
+        from res_cmn_synthesis import experiment
+        from res_roundtrip import build_dat
+        from res_cht5cc import read_card
+        from res_twca_routes import sha
+        files = [Path(path(c)) for c in (base, *donors)]
+        decoded, _ = experiment(files, out)
+        dat = build_dat(decoded, read_card(files[0])["dat"][1])
+        return sha(dat[:1] + dat[2:]), None
     return json.loads(summary.read_text())["efs_sha256"], None
 
 

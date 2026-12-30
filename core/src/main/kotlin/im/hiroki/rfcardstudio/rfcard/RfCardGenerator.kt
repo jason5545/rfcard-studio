@@ -181,6 +181,8 @@ object RfCardGenerator {
         val addedByDonor: Map<String, Int> = emptyMap(),
         /** 只列這次額外配出的雙頻組合和手機原廠 5.31 資源索引。 */
         val experimentalPairs: Map<String, List<Int>> = emptyMap(),
+        /** 合成選路使用合併後的 5.31 索引，可能重用 EN-DC 已新增的條目。 */
+        val cmnPairs: Map<String, List<Int>> = emptyMap(),
     ) {
         val descriptorsAppended: Int get() = descriptorsAfter - descriptorsBefore
         val mappingsAppended: Int get() = mappingsAfter - mappingsBefore
@@ -361,6 +363,7 @@ object RfCardGenerator {
         sortVariants: Boolean = true,
         preserveSinglePairs: Boolean = sortVariants,
         experimentalLtePairs: Boolean = false,
+        experimentalCmn: Boolean = false,
     ): Result {
         require(donors.isNotEmpty()) { "no donor card" }
         require(fiveGNewBandsOnly || fiveGWholeBands.isEmpty() && fiveGHeldBands == null) { "fiveGWholeBands and fiveGHeldBands go with fiveGNewBandsOnly" }
@@ -426,8 +429,8 @@ object RfCardGenerator {
         }
         // 等所有卡完成既有的選路與降階，才補仍然缺的雙頻列。保留原有的來源順序和所有已選組合。
         val extraPairs = linkedMapOf<String, List<Int>>()
-        if (experimentalLtePairs) {
-            val planner = LtePairPlanner(base.raw, cardCmn(base))
+        val planner = if (experimentalLtePairs) LtePairPlanner(base.raw, cardCmn(base)) else null
+        if (planner != null) {
             val occupied = baseRows[38].orEmpty().mapTo(HashSet()) { row ->
                 row.dropLast(1).map { descriptorSignature(baseTables.descriptors[baseTables.mappings[it].first].bytes) }.sorted()
             }
@@ -758,6 +761,41 @@ object RfCardGenerator {
             }
         }
 
+        val synthesized = mutableListOf<Planned>()
+        // 先完成 5G，再合成尚缺的雙頻組合。保留完整 5.31 資源索引及既有路由的相對順序。
+        val front = if (experimentalCmn && planner != null && !baseRows[38].isNullOrEmpty()) {
+            try {
+                RfCardSubband.lteFrontEnd(base.raw, cardCmn(base))
+            } catch (_: IllegalArgumentException) {
+                null // 底卡的 CMN 或第 4 欄不適用這個模型，保留原有合併結果。
+            }
+        } else null
+        val cmnPass = if (front != null && planner != null) {
+            val pass = CmnRouteAppender(outRaw, baseRows.getValue(38), sortVariants)
+            val synthesis = planner.Synthesis(front, pass.mergedResources)
+            val tried = hashSetOf<List<RouteSignature>>()
+            for (donor in donorCards) for (match in donor.matches) {
+                if (match.field != 38 || match.status != MatchStatus.UNIQUE) continue
+                val record = withBaseQam(match.record, qam) ?: continue
+                if (!pass.available(match, record) || !tried.add(match.signature)) continue
+                val row = donor.index.rows.getValue(38)[match.donorRow!!]
+                val parts = row.dropLast(1).map { donor.index.descriptors[donor.index.mappings[it].first] }
+                val choices = synthesis.pick(parts) ?: continue
+                if (!pass.append(record, parts, row.last(), choices)) continue
+                synthesized.add(Planned(donor, match, choices.map { ResourcePick.new(it) }, record,
+                    lteExpression(record.bytes), parts, emptyList()))
+                taken.add(record)
+            }
+            if (synthesized.isEmpty()) null else {
+                outRaw = pass.finish()
+                outDat = RfCardMbn.buildDat(outRaw, base.dat[1].toInt() and 0xFF)
+                check(RfCardZlib.decompress(outDat, 6).contentEquals(outRaw)) { "CMN synthesis DAT mismatch" }
+                for ((m, match) in matches.withIndex()) if (match.field == 38) {
+                    finalRowOf[m] = pass.oldPosition(finalRowOf[m])
+                }
+                pass
+            }
+        } else null
         if (extraPairs.isNotEmpty()) {
             // 5G 合併後再以 RRC 記錄查表，每筆新增雙頻記錄都要唯一對應到預期的原廠資源。
             val replay = routeIndex(outRaw)
@@ -771,25 +809,29 @@ object RfCardGenerator {
             }
         }
         val targetSummary = LinkedHashMap<String, MutableList<SubVariant>>()
-        for ((m, plan) in planned.withIndex()) {
+        val completed = planned + synthesized
+        for ((m, plan) in completed.withIndex()) {
             val match = plan.match
-            val finalRow = finalRows.getValue(match.field)[finalRowOf[m]]
+            val pos = if (m < matches.size) finalRowOf[m] else requireNotNull(cmnPass).newPosition(plan.record)
+            val finalRow = if (cmnPass != null && match.field == 38) cmnPass.row(pos) else finalRows.getValue(match.field)[pos]
             targetSummary.getOrPut(match.target) { mutableListOf() }.add(
                 SubVariant(
                     match.recordIndex, plan.expression, sha256Hex(plan.record.bytes), match.field,
-                    match.donorRow!!, finalRowOf[m], routeStatusOf[m]!!, finalRow.dropLast(1), plan.loweredBands, plan.donor.card,
+                    match.donorRow!!, pos, routeStatusOf.getOrNull(m) ?: "added", finalRow.dropLast(1), plan.loweredBands, plan.donor.card,
                 ),
             )
         }
         val summary = Summary(
             lteBefore = baseRecords.size,
-            lteAdded = addedRecords.size,
-            lteAfter = records.size,
+            lteAdded = addedRecords.size + synthesized.size,
+            lteAfter = records.size + synthesized.size,
             descriptorsBefore = baseTables.descriptors.size,
-            descriptorsAfter = descriptors.size,
+            descriptorsAfter = cmnPass?.descriptorCount ?: descriptors.size,
             mappingsBefore = baseTables.mappings.size,
-            mappingsAfter = mappings.size,
-            routeRowsAppended = appendedRows.mapValuesTo(LinkedHashMap()) { it.value.size },
+            mappingsAfter = cmnPass?.mappingCount ?: mappings.size,
+            routeRowsAppended = appendedRows.mapValuesTo(LinkedHashMap()) { it.value.size }.apply {
+                if (synthesized.isNotEmpty()) put(38, getOrDefault(38, 0) + synthesized.size)
+            },
             routeRowsReusedFromBase = routeStatusOf.count { it == "existing_base" },
             routeRowsReusedFromAdded = routeStatusOf.count { it == "reused_added" },
             targets = targetSummary,
@@ -798,16 +840,18 @@ object RfCardGenerator {
             ulCaRecords = planned.filter { it.match.status == MatchStatus.UL_CA }.map { it.record }.distinct().size,
             ulCaRouteRows = matches.count { it.status == MatchStatus.UL_CA },
             resourcesBefore = baseResources.size,
-            resourcesAfter = resources.size,
+            resourcesAfter = cmnPass?.resourceCount ?: resources.size,
             loweredRecords = planned.filter { it.loweredBands.isNotEmpty() }.map { it.record }.distinct().size,
             endc = endcSummary,
             nrca = nrcaSummary,
             experimentalPairs = extraPairs,
+            cmnPairs = cmnPass?.pairs.orEmpty(),
             addedByDonor = donorCards.associateTo(LinkedHashMap()) { donor ->
-                donor.card to planned.filter { it.donor === donor }.map { it.record }.distinct().size
+                donor.card to completed.filter { it.donor === donor }.map { it.record }.distinct().size
             },
         )
-        return Result(targets, missing, dropped.values.toList(), emptyList(), summary, outDat, RfCardMbn.toEfs(outDat), outRaw, unbuilt)
+        return Result(targets, missing, dropped.filterKeys { it !in taken || it in baseRecordSet }.values.toList(),
+            emptyList(), summary, outDat, RfCardMbn.toEfs(outDat), outRaw, unbuilt.filterNot { it in targetSummary })
     }
 
     /**
@@ -911,13 +955,13 @@ object RfCardGenerator {
     }
 
     /** uint16 little-endian values (Python's `struct.pack(f"<{n}H", *row)`). */
-    private fun u16Row(values: List<Int>): ByteArray {
+    internal fun u16Row(values: List<Int>): ByteArray {
         val out = ByteArray(values.size * 2)
         values.forEachIndexed { i, v -> putU16le(out, i * 2, v) }
         return out
     }
 
-    private fun concat(parts: List<ByteArray>): ByteArray {
+    internal fun concat(parts: List<ByteArray>): ByteArray {
         val out = ByteArray(parts.sumOf { it.size })
         var pos = 0
         for (p in parts) {

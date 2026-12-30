@@ -8,6 +8,86 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class LtePairPlannerTest {
+    @Test
+    fun cmnPreservesHighPathBytesAndRejectsMixedPll() {
+        val seed = listOf(0x87, 0x55) + List(14) { 255 } + listOf(80, 30)
+        val two = LteCmnPaths.assemble(seed, listOf(483, 484), listOf(497))
+        assertEquals(listOf(0xf7, 0xf5), two.take(2))
+        assertEquals(listOf(483, 484, 497), resourcePaths(two))
+        assertEquals(listOf(80, 30), two.takeLast(2))
+        assertTrue(runCatching {
+            LteCmnPaths.assemble(listOf(0x53) + seed.drop(1), listOf(483, 484, 485, 486), emptyList())
+        }.isFailure)
+    }
+
+    @Test
+    fun cmnSynthesisMatchesPythonAndPreservesExistingRoutes() {
+        val id = System.getenv("RFCARD_REPLAY_BASE").orEmpty()
+        assumeTrue(id == "0542" || id == "0305")
+        val set = cards(id)
+        val base = set.getValue(id)
+        val stock = readCard(base)
+        val pack = if (id == "0542") FiveGPack.parse(File("../app/src/main/assets/myron-5g.txt").readText()).cards()
+            else emptyMap()
+        val choice = RfCardDonor.choose(id, base, set, null, ulCa = true, lowerMimo = true, endc = true,
+            nrca = true, fiveGOnly = pack, experimentalLtePairs = true, experimentalCmn = true)
+        assertTrue(choice.ranked.all { it.result.summary?.cmnPairs.isNullOrEmpty() })
+        val donors = choice.ranked.filter { it.result.accepted }.map { it.card to set.getValue(it.card) }
+        val cache = RfCardGenerator.DonorCache()
+        fun build(on: Boolean, sorted: Boolean) = RfCardGenerator.generate(
+            base, donors, null, true, true, true, cache, true, fiveGOnly = pack.toSortedMap().toList(),
+            sortVariants = sorted, experimentalLtePairs = true, experimentalCmn = on)
+        val previous = build(false, true)
+        val now = requireNotNull(choice.merged).result
+        val legacy = build(true, false)
+        val sha = if (id == "0542") "6a0360fc5e3f5f0d245258c6118a24ce8e8ddf097ffd77b919434014c1ed8bdd"
+            else "f36ecb5840819736bb1ac7c786bd090184dc45c624d3575ee01dced001cf1a41"
+        val new = now.summary!!.cmnPairs
+        val raw = now.raw!!
+        val before = previous.raw!!
+        val old = RfCardEndc.Card(before)
+        val card = RfCardEndc.Card(raw)
+        println("CMN $id LTE ${rrcRecords(before).size} -> ${rrcRecords(raw).size} 5.31 ${old.r31.size} -> ${card.r31.size} $new")
+        assertEquals(sha, sha256Hex(legacy.raw!!))
+        assertEquals(if (id == "0542") 6 else 12, new.size)
+        assertEquals(if (id == "0542") 6 else 2, card.r31.size - old.r31.size)
+        assertTrue(previous.summary!!.cmnPairs.isEmpty())
+        assertEquals(previous.summary.experimentalPairs, now.summary.experimentalPairs)
+        assertEquals(old.r31, card.r31.take(old.r31.size))
+        assertEquals(old.mappings, card.mappings.take(old.mappings.size))
+        assertEquals(old.descriptors, card.descriptors.take(old.descriptors.size))
+        assertEquals(old.rows - 38, card.rows - 38)
+        assertEquals(old.rows[38], card.rows.getValue(38).filter { it in old.rows.getValue(38) })
+        assertEquals(rrcRecords(before), rrcRecords(raw).dropLast(new.size))
+        assertEquals(new.keys.toList(), rrcRecords(raw).takeLast(new.size).map { lteExpression(it.bytes) })
+        assertEquals(rrcRecords(raw).size, now.summary.lteAfter)
+        assertEquals(now.summary.lteAdded, now.summary.addedByDonor.values.sum())
+        assertEquals(RfCardEndc.endcCount(before), RfCardEndc.endcCount(raw))
+        assertEquals(RfCardNrca.nrcaCount(before), RfCardNrca.nrcaCount(raw))
+        assertTrue(RouteReplay.probe(raw, matchRecords = false).all { it.missed.isEmpty() })
+        assertTrue(RouteReplay.nrMisses(card).isEmpty())
+        assertTrue(now.summary.targets.values.flatten().all {
+            card.rows.getValue(it.donorField)[it.finalRow].dropLast(1) == it.finalRouteIds
+        })
+        assertTrue("B38A[3]+B3A[3];A[1]" !in new)
+        val have = set.values.flatMapTo(hashSetOf()) { receiversOf(readCard(it).raw) }
+        assertEquals(emptyList<String>(), receiverClashes(stock.raw, raw, cardCmn(stock), have))
+        if (id == "0542") {
+            val noPack = RfCardGenerator.generate(base, donors, null, true, true, true, cache, true,
+                sortVariants = false, experimentalLtePairs = true, experimentalCmn = true)
+            assertEquals("9abd2d35376469bdc0e6bc62b3412b9b43322335683fde51ce5b094a9c709175", sha256Hex(noPack.raw!!))
+            assertEquals(new.keys, noPack.summary!!.cmnPairs.keys)
+            assertEquals(listOf(192, 70), new["B48A[3]+B4A[2];A[1]"])
+            assertEquals(listOf(193, 70), new["B66A[2];A[1]+B48A[3]"])
+            assertTrue(new.keys.none { it.contains("B41") && it.contains("B39") })
+            val sub = RfCardSubband.pickDonor(id, set)!!.without28bPart(RfCardSubband.UpperPort.LOWER)
+            val split = RfCardZlib.decompress(RfCardSubband.resEfs(now.efsRes!!, sub.donorResRaw, sub.cmn), 5)
+            assertEquals(rrcRecords(raw), rrcRecords(split))
+            assertEquals(card.rows, RfCardEndc.Card(split).rows)
+            assertEquals(emptyList<String>(), receiverClashes(stock.raw, split, sub.cmn.raw, have))
+        }
+    }
+
     private fun cards(id: String): Map<String, ByteArray> {
         val root = System.getenv("RFCARD_REPLAY").orEmpty()
         assumeTrue(root.isNotEmpty() && System.getenv("RFCARD_REPLAY_BASE") == id)

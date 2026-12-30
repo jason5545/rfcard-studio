@@ -11,6 +11,7 @@ internal class LtePairPlanner(raw: ByteArray, cmn: ByteArray) {
     private data class Setting(val port: Pair<Int, Int>, val state: ByteKey)
     private data class Resource(
         val id: Int,
+        val values: List<Int>,
         val rx: List<Int>,
         val tx: List<Int>,
         val chains: List<Int>,
@@ -60,30 +61,34 @@ internal class LtePairPlanner(raw: ByteArray, cmn: ByteArray) {
             RfDescriptor.ulClass(d) == (if (RfDescriptor.hasUl(d)) 1 else 0) &&
             RfDescriptor.rxLayers(d).let { it == 2 || it == 4 }
 
-    init {
-        val card = RfCardEndc.Card(raw)
-        val paths = RfCardEndc.cmnPaths(cmn, includeDevice49 = true, fullSettings = true)
-        val bands = RfCardSubband.pathBands(cmn)
+    private val paths = RfCardEndc.cmnPaths(cmn, includeDevice49 = true, fullSettings = true)
+    private val bands = RfCardSubband.pathBands(cmn)
+    private val single = mutableMapOf<Int, Set<Int>>()
+    private val all: List<Resource>
+
+    private fun resource(id: Int, values: List<Int>): Resource {
         fun settings(ids: List<Int>) = ids.flatMap { p ->
             paths[p]?.switchPayloads.orEmpty().map { Setting(it.key, it.value) }
         }.toSet()
-        val all = card.r31.mapIndexed { id, values ->
-            val rx = RfCardEndc.rxPaths(values)
-            val tx = TX_SLOTS.filter { slotUsed(values, it) }.map { slotPath(values, it) }
-            val inputs = rx.map { paths[it]?.lna.orEmpty() }
-            val receive = rx.map { paths[it]?.receive ?: -1 }
-            val receivers = resourceReceivers(values)
-            val codes = (rx + tx).map { p ->
-                bands[p].orEmpty().filter { it.first == RfCardSubband.LTE }.map { it.second }.toSet()
-            }.reduceOrNull { a, b -> a.intersect(b) }.orEmpty()
-            val valid = (rx.size == 2 || rx.size == 4) && (rx + tx).distinct().size == rx.size + tx.size &&
-                -1 !in receive && receive.distinct().size == rx.size && inputs.all { it.isNotEmpty() } &&
-                inputs.flatten().let { it.distinct().size == it.size } && tx.all { !paths[it]?.trackers.isNullOrEmpty() } &&
-                receivers.count { it < 256 } == rx.size / 2 && receivers.any { it >= 256 }
-            Resource(id, rx, tx, receive, receivers, inputs, settings(rx), settings(tx), codes,
-                Profile(Pattern(values[1] and 15, receive.take(2)), values.drop(16)), valid)
-        }
-        val single = mutableMapOf<Int, Set<Int>>()
+        val rx = RfCardEndc.rxPaths(values)
+        val tx = TX_SLOTS.filter { slotUsed(values, it) }.map { slotPath(values, it) }
+        val inputs = rx.map { paths[it]?.lna.orEmpty() }
+        val receive = rx.map { paths[it]?.receive ?: -1 }
+        val receivers = resourceReceivers(values)
+        val codes = (rx + tx).map { p ->
+            bands[p].orEmpty().filter { it.first == RfCardSubband.LTE }.map { it.second }.toSet()
+        }.reduceOrNull { a, b -> a.intersect(b) }.orEmpty()
+        val valid = (rx.size == 2 || rx.size == 4) && (rx + tx).distinct().size == rx.size + tx.size &&
+            -1 !in receive && receive.distinct().size == rx.size && inputs.all { it.isNotEmpty() } &&
+            inputs.flatten().let { it.distinct().size == it.size } && tx.all { !paths[it]?.trackers.isNullOrEmpty() } &&
+            receivers.count { it < 256 } == rx.size / 2 && receivers.any { it >= 256 }
+        return Resource(id, values, rx, tx, receive, receivers, inputs, settings(rx), settings(tx), codes,
+            Profile(Pattern(values[1] and 15, receive.take(2)), values.drop(16)), valid)
+    }
+
+    init {
+        val card = RfCardEndc.Card(raw)
+        all = card.r31.mapIndexed(::resource)
         val supported = mutableMapOf<Int, Set<Int>>()
         fun descriptor(node: Int) = card.descriptors[card.mappings[node].first].bytes
         fun part(node: Int) = Part(role(descriptor(node)), all[card.mappings[node].second])
@@ -166,34 +171,125 @@ internal class LtePairPlanner(raw: ByteArray, cmn: ByteArray) {
         return allowed(a.switches, mixed) && allowed(a.txSwitches, txRx)
     }
 
+    private fun score(left: Part, right: Part): IntArray {
+        val (primary, a) = left
+        val (secondary, b) = right
+        val patterns = a.pattern to b.pattern
+        return intArrayOf(
+            if (context(left, right) in contexts) 1 else 0,
+            pairCounts.getOrDefault(patterns, 0),
+            layerCounts.getOrDefault(patterns to (primary.layers to secondary.layers), 0),
+            patternCounts.getOrDefault(primary to a.pattern, 0) + patternCounts.getOrDefault(secondary to b.pattern, 0),
+            resourceCounts.getOrDefault(left.key, 0) + resourceCounts.getOrDefault(right.key, 0),
+            -a.paths.sumOf { p -> b.paths.count { q -> pair(p, q) !in stockPairs } },
+            usage.getOrDefault(left.key, 0) + usage.getOrDefault(right.key, 0),
+        )
+    }
+
     fun pick(descriptors: List<ByteKey>): List<Int>? {
         if (descriptors.size != 2 || !descriptors.all { eligible(it.bytes) }) return null
         val (primary, secondary) = descriptors.map { role(it.bytes) }
         if (primary.band == secondary.band || !primary.uplink || secondary.uplink) return null
         var best: List<Int>? = null
-        var score: IntArray? = null
+        var bestScore: IntArray? = null
         for (a in candidates[primary].orEmpty()) for (b in candidates[secondary].orEmpty()) {
             val left = Part(primary, a)
             val right = Part(secondary, b)
             if (!compatible(left, right)) continue
-            val patterns = a.pattern to b.pattern
-            val rank = intArrayOf(
-                if (context(left, right) in contexts) 1 else 0,
-                pairCounts.getOrDefault(patterns, 0),
-                layerCounts.getOrDefault(patterns to (primary.layers to secondary.layers), 0),
-                patternCounts.getOrDefault(primary to a.pattern, 0) + patternCounts.getOrDefault(secondary to b.pattern, 0),
-                resourceCounts.getOrDefault(left.key, 0) + resourceCounts.getOrDefault(right.key, 0),
-                -a.paths.sumOf { p -> b.paths.count { q -> pair(p, q) !in stockPairs } },
-                usage.getOrDefault(left.key, 0) + usage.getOrDefault(right.key, 0),
-            )
-            val old = score
+            val rank = score(left, right)
+            val old = bestScore
             if (old != null) {
                 val i = rank.indices.firstOrNull { rank[it] != old[it] } ?: continue
                 if (rank[i] < old[i]) continue
             }
             best = listOf(a.id, b.id)
-            score = rank
+            bestScore = rank
         }
         return best
+    }
+    private data class Choice(val radio: Resource, val aliases: Int, val changedTx: Boolean, val shortened: Boolean)
+
+    /** 合併完成後才執行。只把合併資源用於去重及排名，所有配對證據來自原廠底卡。 */
+    inner class Synthesis(private val front: LteCmnPaths, merged: List<List<Int>>) {
+        private val existing = merged.toHashSet()
+        private val stock = all.mapTo(hashSetOf()) { it.values }
+        private val cache = mutableMapOf<Role, List<Choice>>()
+        private val withinRx = hashSetOf<Pair<Setting, Setting>>()
+        private val withinTx = hashSetOf<Pair<Setting, Setting>>()
+
+        init {
+            for (v in all) if (v.valid) {
+                remember(v.switches, v.switches, withinRx)
+                remember(v.txSwitches, v.switches, withinTx)
+            }
+        }
+
+        private fun witnessed(a: Set<Setting>, b: Set<Setting>, evidence: Set<Pair<Setting, Setting>>) =
+            a.none { x -> b.any { y -> x.port == y.port && x.state != y.state && (x to y) !in evidence } }
+
+        private fun choices(key: Role): List<Choice> = cache.getOrPut(key) {
+            val originals = candidates[key].orEmpty().filter { !key.uplink || (key.band to it.tx) in stockTx }
+                .map { Choice(it, 0, false, false) }
+            val codes = single[key.band]?.takeIf { it.isNotEmpty() } ?: return@getOrPut originals
+            val txs = if (key.uplink) stockTx.filter { it.first == key.band && it.second.size == 1 }.map { it.second }
+                else listOf(emptyList())
+            if (txs.isEmpty()) return@getOrPut originals
+            val tails = originalsForBand(codes)
+            val alternatives = front.alternatives(codes, paths)
+            val built = mutableMapOf<List<Int>, Choice>()
+            for (seed in all) {
+                if (!seed.valid || seed.rx.size < key.layers || seed.profile.tail !in tails) continue
+                if (seed.rx.take(key.layers).any { p -> codes.any { (RfCardSubband.LTE to it) !in bands[p].orEmpty() } }) continue
+                for (rx in alternatives(seed.values, key.layers)) for (tx in txs) {
+                    if (!front.linked(codes, tx, rx)) continue
+                    val values = LteCmnPaths.assemble(seed.values, rx, tx)
+                    if (values in stock) continue
+                    val v = resource(-1, values)
+                    if (!v.valid || !v.codes.containsAll(codes) || !witnessed(v.switches, v.switches, withinRx) ||
+                        !witnessed(v.txSwitches, v.switches, withinTx)) continue
+                    val option = Choice(v, rx.indices.count { rx[it] != seed.rx[it] }, tx != seed.tx, rx.size != seed.rx.size)
+                    val old = built[values]
+                    if (old == null || compareValuesBy(option, old, Choice::aliases, Choice::changedTx, Choice::shortened) < 0) {
+                        built[values] = option
+                    }
+                }
+            }
+            originals + built.values
+        }
+
+        private fun originalsForBand(codes: Set<Int>) =
+            all.filter { it.valid && it.codes.containsAll(codes) }.mapTo(hashSetOf()) { it.profile.tail }
+
+        fun pick(descriptors: List<ByteKey>): List<List<Int>>? {
+            if (descriptors.size != 2 || !descriptors.all { eligible(it.bytes) }) return null
+            val (primary, secondary) = descriptors.map { role(it.bytes) }
+            if (!primary.uplink || secondary.uplink || primary.band == secondary.band) return null
+            var best: List<List<Int>>? = null
+            var bestRank: IntArray? = null
+            for (a in choices(primary)) for (b in choices(secondary)) {
+                val x = a.radio
+                val y = b.radio
+                val left = Part(primary, x)
+                val right = Part(secondary, y)
+                // 新配對不允許共用接收路徑。舊選路已經能解的情況不重做。
+                if (x.paths.any { it in y.paths } || x.chains.any { it in y.chains } || x.ports.any { it in y.ports }) continue
+                if (!compatible(left, right)) continue
+                if (x.id >= 0 && y.id >= 0) return null
+                val rank = intArrayOf(
+                    -(if (x.id < 0) 1 else 0) - (if (y.id < 0) 1 else 0),
+                    -a.aliases - b.aliases,
+                    -(if (x.values !in existing) 1 else 0) - (if (y.values !in existing) 1 else 0),
+                    if (a.changedTx) -1 else 0,
+                ) + score(left, right) + (x.values + y.values).map { -it }.toIntArray()
+                val previous = bestRank
+                if (previous != null) {
+                    val i = rank.indices.firstOrNull { rank[it] != previous[it] } ?: continue
+                    if (rank[i] < previous[i]) continue
+                }
+                best = listOf(x.values, y.values)
+                bestRank = rank
+            }
+            return best
+        }
     }
 }

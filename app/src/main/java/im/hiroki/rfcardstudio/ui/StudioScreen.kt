@@ -246,6 +246,11 @@ private fun ActionBar(state: UiState, model: StudioViewModel, onAsk: (Ask) -> Un
                                 Text(stringResource(R.string.lte_pair_count, extra.size),
                                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                             }
+                            val cmn = preview.candidate.result.summary?.cmnPairs.orEmpty()
+                            if (cmn.isNotEmpty()) {
+                                Text(stringResource(R.string.cmn_pair_count, cmn.size),
+                                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                            }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.not_written), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 TextButton(model::discard) { Text(stringResource(R.string.discard)) }

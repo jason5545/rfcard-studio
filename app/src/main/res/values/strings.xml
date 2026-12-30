@@ -52,6 +52,9 @@
     <string name="restart_modem">Restart the modem</string>
     <string name="build">Find combos</string>
     <string name="options_reset">Reset options</string>
+    <string name="option_cmn">Experimental CMN synthesis</string>
+    <string name="option_cmn_note">After merging all cards, use the phone’s RF paths to build missing LTE resources. These combinations have not been tested on a phone. Turn this off to keep only the previous experimental routes.</string>
+    <string name="cmn_pair_count">CMN synthesis added %1$d untested LTE CA combinations</string>
     <string name="option_lte_pair">Experimental LTE band pairs</string>
     <string name="option_lte_pair_note">When merging all cards, try extra two-band LTE routes using this phone’s resources. These routes have not been tested on the network.</string>
     <string name="build_lte_pair">Find combos with experimental LTE routes</string>
