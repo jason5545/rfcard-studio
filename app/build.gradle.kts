@@ -30,7 +30,7 @@ android {
         targetSdk = 37
         versionCode = 31
         val ltePairTrial = providers.gradleProperty("ltePairTrial").orNull == "true"
-        versionName = if (ltePairTrial) "1.4.16-lte-lab.3" else "1.4.16"
+        versionName = if (ltePairTrial) "1.4.16-lte-lab.4" else "1.4.16"
         buildConfigField("boolean", "LTE_PAIR_TRIAL", ltePairTrial.toString())
         buildConfigField("String", "COMMIT", "\"${git("rev-parse", "--short=8", "HEAD") ?: "unknown"}\"")
     }

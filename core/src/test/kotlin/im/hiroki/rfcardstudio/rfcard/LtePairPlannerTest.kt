@@ -9,6 +9,108 @@ import org.junit.Test
 
 class LtePairPlannerTest {
     @Test
+    fun combinedEndcMatchesPython() {
+        val id = System.getenv("RFCARD_REPLAY_BASE").orEmpty()
+        assumeTrue(id == "0542" || id == "0305")
+        val set = cards(id)
+        val base = set.getValue(id)
+        val original = readCard(base)
+        val pack = if (id == "0542") FiveGPack.parse(File("../app/src/main/assets/myron-5g.txt").readText()).cards()
+            else emptyMap()
+        val selection = RfCardDonor.choose(id, base, set, null, ulCa = true, lowerMimo = true, endc = true,
+            nrca = true, fiveGOnly = pack, experimentalLtePairs = true, experimentalCmn = true, experimentalEndc = true)
+        assertTrue(selection.ranked.all { it.result.summary?.trialEndc.isNullOrEmpty() })
+        val donors = selection.ranked.filter { it.result.accepted }.map { it.card to set.getValue(it.card) }
+        val trial = requireNotNull(selection.merged).result
+        val cache = RfCardGenerator.DonorCache()
+        fun build(on: Boolean, sorted: Boolean) = RfCardGenerator.generate(
+            base, donors, null, true, true, true, cache, true, fiveGOnly = pack.toSortedMap().toList(),
+            sortVariants = sorted, experimentalLtePairs = true, experimentalCmn = true, experimentalEndc = on)
+        val legacy = build(true, false)
+        val previous = build(false, true)
+        val after = trial.raw!!
+        val before = previous.raw!!
+        val entries = trial.summary!!.trialEndc
+        val counts = entries.groupingBy { it.evidence }.eachCount()
+        val src = entries.groupingBy { it.donorCard in pack }.eachCount()
+        println("EN-DC $id ${RfCardEndc.endcCount(before)} -> ${RfCardEndc.endcCount(after)} $counts pack=$src legacy=${sha256Hex(legacy.raw!!)}")
+        val card = RfCardEndc.Card(after)
+        val old = RfCardEndc.Card(before)
+        fun rrc(raw: ByteArray, fields: List<Int>) = RfCardEndc.Rrc(field(protobufFields(raw), 7).valueBytes, fields)
+        fun records(raw: ByteArray, fields: List<Int>) = rrc(raw, fields).let { r -> r.refs.indices.map { r.record(it) } }
+        val previousRecords = records(before, RfCardEndc.ENDC_RRC)
+        val allRecords = records(after, RfCardEndc.ENDC_RRC)
+        assertEquals(previousRecords, allRecords.take(previousRecords.size))
+        assertEquals(records(before, RfCardEndc.NRCA_RRC), records(after, RfCardEndc.NRCA_RRC))
+        assertEquals(rrcRecords(before), rrcRecords(after))
+        assertEquals(old.mappings, card.mappings.take(old.mappings.size))
+        assertEquals(old.r31, card.r31.take(old.r31.size))
+        assertEquals(old.r61, card.r61.take(old.r61.size))
+        for (field in RfCardEndc.LTE_FIELDS + RfCardEndc.NRCA_FIELDS) assertEquals(old.rows[field], card.rows[field])
+        assertTrue(previous.summary!!.trialEndc.isEmpty())
+        assertEquals(entries.size, allRecords.size - previousRecords.size)
+        assertEquals(card.r31.size, trial.summary.resourcesAfter)
+        assertEquals(card.descriptors.size, trial.summary.descriptorsAfter)
+        assertEquals(card.mappings.size, trial.summary.mappingsAfter)
+        assertEquals(allRecords.size, trial.summary.endc!!.endcAfter)
+        assertEquals(trial.summary.endc.endcAdded, trial.summary.endc.addedByDonor.values.sum())
+        val byKey = entries.associateBy { it.signature }
+        assertEquals(entries.size, byKey.size)
+        val lines = allRecords.drop(previousRecords.size).map { (groups, prop) ->
+            val key = groups.map(RfCardEndc::bgSignature).sortedWith(RfCardEndc::compareInts)
+            val entry = byKey.getValue(key)
+            val row = card.rows.getValue(entry.field)[entry.finalRow]
+            val parts = card.components(row)
+            assertEquals(key, parts.map { RfCardEndc.descriptorSignature(it.descriptor) }.sortedWith(RfCardEndc::compareInts))
+            assertEquals(entry.rrcExpression, RfCardEndc.recordExpression(groups))
+            val data = with(RfCardGenerator) {
+                concat(groups.map { it.bytes }) + prop.bytes + u16Row(listOf(entry.field, row.last())) +
+                    concat(parts.map { it.descriptor.bytes + concat(it.resources.map(::u16Row)) })
+            }
+            listOf(entry.donorCard, entry.rrcExpression, entry.evidence!!.name, sha256Hex(data)).joinToString("\t") + "\n"
+        }.sorted().joinToString("")
+        val digest = sha256Hex(lines.toByteArray())
+        println("Expanded entries $id $digest")
+        assertEquals(if (id == "0542") "e0a87bd21a32cd877e073784ff28b8fcb78e745b1aa229da0c3c45d45bc6b2ac"
+            else "9b599f81ccd323f54e00760803bb1d018e9e65254c28a9cd810a33d5636fbc88", digest)
+        assertEquals(if (id == "0542") "7dd8e1e12b5a2f89afa4dca9e26c03d54bc215f609e9addd06d376a9cfffdcfb"
+            else "717baf1bb409b857272418a08ce28a5dbb2df9744e9515ccc31f63742415e4ff", sha256Hex(legacy.raw))
+        assertNoFailedEndc(trial)
+        assertNoFailedNrca(trial)
+        assertTrue(RouteReplay.probe(after, matchRecords = false).all { it.missed.isEmpty() })
+        assertTrue(RouteReplay.nrMisses(card).isEmpty())
+        val have = set.values.flatMapTo(hashSetOf()) { receiversOf(readCard(it).raw) }
+        assertEquals(emptyList<String>(), receiverClashes(original.raw, after, cardCmn(original), have))
+        if (id == "0542") {
+            assertEquals(listOf(50, 21, 29), EndcTrial.Evidence.entries.map { counts[it] })
+            assertEquals(28, src[true])
+            // 先前手機掃描的 21 筆裝置與 0542 的 CMN 表一致，另外驗證這個排序。
+            val scan = RfCardRffe.Scan(542L, RfCardRffe.parseCmn(RfCardRffe.cmnOf(base)))
+            val ranked = RfCardDonor.rank(selection.ranked.filter { it.result.accepted }.map {
+                RfCardDonor.Candidate(it.card, it.result, RfCardRffe.match(it.card, set.getValue(it.card), scan), null)
+            }).map { it.card to set.getValue(it.card) }
+            fun replay(held: Set<Set<Pair<Int, Int>>>?) = RfCardGenerator.generate(
+                base, ranked, null, true, true, true, cache, true, fiveGOnly = pack.toSortedMap().toList(),
+                fiveGNewBandsOnly = held != null, fiveGHeldBands = held,
+                experimentalLtePairs = true, experimentalCmn = true, experimentalEndc = true)
+            val scanned = replay(null)
+            println("RFFE ranked ${scanned.summary!!.endc!!.endcAfter} EN-DC, added ${scanned.summary.trialEndc.size}")
+            assertEquals(630, scanned.summary.endc.endcAfter)
+            assertEquals(100, scanned.summary.trialEndc.size)
+            assertEquals(allRecords.toSet(), records(scanned.raw!!, RfCardEndc.ENDC_RRC).toSet())
+            val restricted = replay(setOf(RfCardEndc.parseBandSet("b3+b38+n78")))
+            assertTrue(restricted.accepted)
+            assertTrue(restricted.summary!!.trialEndc.none { it.donorCard in pack &&
+                it.rrcExpression.contains("B3A") && it.rrcExpression.contains("B38A") && it.rrcExpression.contains("N78") })
+            val sub = RfCardSubband.pickDonor(id, set)!!.without28bPart(RfCardSubband.UpperPort.LOWER)
+            val split = RfCardZlib.decompress(RfCardSubband.resEfs(trial.efsRes!!, sub.donorResRaw, sub.cmn), 5)
+            assertEquals(allRecords, records(split, RfCardEndc.ENDC_RRC))
+            assertEquals(card.rows, RfCardEndc.Card(split).rows)
+            assertEquals(emptyList<String>(), receiverClashes(original.raw, split, sub.cmn.raw, have))
+        }
+    }
+
+    @Test
     fun cmnPreservesHighPathBytesAndRejectsMixedPll() {
         val seed = listOf(0x87, 0x55) + List(14) { 255 } + listOf(80, 30)
         val two = LteCmnPaths.assemble(seed, listOf(483, 484), listOf(497))

@@ -184,6 +184,8 @@ object RfCardGenerator {
         /** 合成選路使用合併後的 5.31 索引，可能重用 EN-DC 已新增的條目。 */
         val cmnPairs: Map<String, List<Int>> = emptyMap(),
     ) {
+        val trialEndc: List<RfCardEndc.Variant> get() =
+            endc?.targets?.values.orEmpty().flatten().filter { it.evidence != null }
         val descriptorsAppended: Int get() = descriptorsAfter - descriptorsBefore
         val mappingsAppended: Int get() = mappingsAfter - mappingsBefore
         val resourcesAppended: Int get() = resourcesAfter - resourcesBefore
@@ -364,6 +366,7 @@ object RfCardGenerator {
         preserveSinglePairs: Boolean = sortVariants,
         experimentalLtePairs: Boolean = false,
         experimentalCmn: Boolean = false,
+        experimentalEndc: Boolean = false,
     ): Result {
         require(donors.isNotEmpty()) { "no donor card" }
         require(fiveGNewBandsOnly || fiveGWholeBands.isEmpty() && fiveGHeldBands == null) { "fiveGWholeBands and fiveGHeldBands go with fiveGNewBandsOnly" }
@@ -681,10 +684,10 @@ object RfCardGenerator {
         var outRaw = newRaw
         var outDat = dat
         var endcSummary: RfCardEndc.Summary? = null
+        val endcReports = ArrayList<Pair<String, RfCardEndc.Summary>>()
+        var ownEndc: RfCardEndc.Own? = null
         if (endc) {
-            val reports = ArrayList<Pair<String, RfCardEndc.Summary>>()
             val skipped = LinkedHashMap<String, String>()
-            var ownEndc: RfCardEndc.Own? = null
             for ((index, donor) in fiveGDonors.withIndex()) {
                 val (card, raw) = donor
                 // With fiveGNewBandsOnly a fiveGOnly card adds to what the build holds when the first of them is
@@ -707,9 +710,9 @@ object RfCardGenerator {
                     continue
                 }
                 outRaw = built.first
-                reports.add(card to built.second)
+                endcReports.add(card to built.second)
             }
-            endcSummary = RfCardEndc.mergeSummaries(reports, skipped, RfCardEndc.endcCount(base.raw))
+            endcSummary = RfCardEndc.mergeSummaries(endcReports, skipped, RfCardEndc.endcCount(base.raw))
             check(rrcRecords(outRaw) == records) { "EN-DC step changed the LTE records" }
             outDat = RfCardMbn.buildDat(outRaw, base.dat[1].toInt() and 0xFF)
             val outSegment = RfCardMbn.rebuildSegment(base.parsed, mapOf(baseResPath to outDat))
@@ -770,9 +773,9 @@ object RfCardGenerator {
                 null // 底卡的 CMN 或第 4 欄不適用這個模型，保留原有合併結果。
             }
         } else null
-        val cmnPass = if (front != null && planner != null) {
+        val synthesis = if (front != null && planner != null) planner.Synthesis(front, lteResources(outRaw)) else null
+        val cmnPass = if (synthesis != null) {
             val pass = CmnRouteAppender(outRaw, baseRows.getValue(38), sortVariants)
-            val synthesis = planner.Synthesis(front, pass.mergedResources)
             val tried = hashSetOf<List<RouteSignature>>()
             for (donor in donorCards) for (match in donor.matches) {
                 if (match.field != 38 || match.status != MatchStatus.UNIQUE) continue
@@ -796,6 +799,45 @@ object RfCardGenerator {
                 pass
             }
         } else null
+        var finalTrialCard: RfCardEndc.Card? = null
+        if (experimentalEndc && endc && synthesis != null && RfCardEndc.hasEndc(outRaw)) {
+            val before = outRaw
+            val cmn = cardCmn(base)
+            val trial = EndcTrial(RfCardEndc.Card(base.raw), cmn, RfCardEndc.Card(before), synthesis)
+            if (trial.controls.available) {
+                for ((_, mbn) in donors) {
+                    val donor = readCard(mbn)
+                    val peerCmn = donorCmn(donor) ?: continue
+                    trial.controls.peer(peerCmn, donor.raw)
+                }
+                val bands = if (wanted == null) null else RfCardEndc.DEFAULT_LTE_BANDS to RfCardEndc.DEFAULT_NR_BANDS
+                var trialOwn: RfCardEndc.Own? = null
+                for ((index, donor) in fiveGDonors.withIndex()) {
+                    if (index == donorCards.size) trialOwn = ownEndc?.afterPhoneTrial(before, outRaw)
+                    val (card, raw) = donor
+                    if (card in endcSummary!!.skippedDonors || !RfCardEndc.hasEndc(raw)) continue
+                    val (updated, report) = RfCardEndc.add(
+                        outRaw, base.raw, raw, cmn, bands?.first, bands?.second, lowerMimo,
+                        donorCard = card, own = trialOwn,
+                        sortVariants = sortVariants, trial = trial,
+                    )
+                    if (report.endcAdded > 0) {
+                        outRaw = updated
+                        endcReports.add(card to report)
+                    }
+                }
+                if (outRaw !== before) {
+                    check(rrcRecords(outRaw) == rrcRecords(before))
+                    check(RfCardNrca.nrcaCount(outRaw) == RfCardNrca.nrcaCount(before))
+                    finalTrialCard = RfCardEndc.Card(outRaw)
+                    endcSummary = RfCardEndc.mergeSummaries(endcReports, endcSummary!!.skippedDonors,
+                        RfCardEndc.endcCount(base.raw), finalTrialCard)
+                    check(endcSummary.endcAfter == RfCardEndc.endcCount(outRaw))
+                    outDat = RfCardMbn.buildDat(outRaw, base.dat[1].toInt() and 0xFF)
+                    check(RfCardZlib.decompress(outDat, 6).contentEquals(outRaw))
+                }
+            }
+        }
         if (extraPairs.isNotEmpty()) {
             // 5G 合併後再以 RRC 記錄查表，每筆新增雙頻記錄都要唯一對應到預期的原廠資源。
             val replay = routeIndex(outRaw)
@@ -826,9 +868,9 @@ object RfCardGenerator {
             lteAdded = addedRecords.size + synthesized.size,
             lteAfter = records.size + synthesized.size,
             descriptorsBefore = baseTables.descriptors.size,
-            descriptorsAfter = cmnPass?.descriptorCount ?: descriptors.size,
+            descriptorsAfter = finalTrialCard?.descriptors?.size ?: cmnPass?.descriptorCount ?: descriptors.size,
             mappingsBefore = baseTables.mappings.size,
-            mappingsAfter = cmnPass?.mappingCount ?: mappings.size,
+            mappingsAfter = finalTrialCard?.mappings?.size ?: cmnPass?.mappingCount ?: mappings.size,
             routeRowsAppended = appendedRows.mapValuesTo(LinkedHashMap()) { it.value.size }.apply {
                 if (synthesized.isNotEmpty()) put(38, getOrDefault(38, 0) + synthesized.size)
             },
@@ -840,7 +882,7 @@ object RfCardGenerator {
             ulCaRecords = planned.filter { it.match.status == MatchStatus.UL_CA }.map { it.record }.distinct().size,
             ulCaRouteRows = matches.count { it.status == MatchStatus.UL_CA },
             resourcesBefore = baseResources.size,
-            resourcesAfter = cmnPass?.resourceCount ?: resources.size,
+            resourcesAfter = finalTrialCard?.r31?.size ?: cmnPass?.resourceCount ?: resources.size,
             loweredRecords = planned.filter { it.loweredBands.isNotEmpty() }.map { it.record }.distinct().size,
             endc = endcSummary,
             nrca = nrcaSummary,

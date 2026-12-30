@@ -51,6 +51,15 @@
     <string name="restart_modem">重启基带</string>
     <string name="build">查找组合</string>
     <string name="options_reset">还原选项</string>
+    <string name="option_endc_trial">实验性 EN-DC 扩展</string>
+    <string name="option_endc_trial_note">合并全部卡片后，使用 LTE 和 CMN 合成的资源尝试添加 EN-DC 组合。包括仅在其他卡上出现过的 041d 配置，尚未在真机上验证。</string>
+    <string name="endc_trial_count">实验性选路额外添加 %1$d 条 EN-DC 记录，尚未实测</string>
+    <string name="endc_trial_groups">041d 配置来源｜本卡 EN-DC %1$d 条，仅本卡其他模式 %2$d 条，仅其他卡 %3$d 条</string>
+    <string name="endc_trial_more">查看新增的 EN-DC 记录</string>
+    <string name="endc_trial_less">收起记录</string>
+    <string name="endc_trial_stock">本卡 EN-DC</string>
+    <string name="endc_trial_other">仅本卡其他模式</string>
+    <string name="endc_trial_peer">仅其他卡</string>
     <string name="option_cmn">实验性 CMN 合成</string>
     <string name="option_cmn_note">合并全部卡片后，使用手机的射频路径生成缺少的 LTE 资源。这些组合尚未在真机上验证。关闭后仅保留原有的实验性选路。</string>
     <string name="cmn_pair_count">CMN 合成额外添加了 %1$d 个 LTE CA 组合，尚未实测</string>

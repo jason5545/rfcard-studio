@@ -260,6 +260,13 @@ internal class LtePairPlanner(raw: ByteArray, cmn: ByteArray) {
         private fun originalsForBand(codes: Set<Int>) =
             all.filter { it.valid && it.codes.containsAll(codes) }.mapTo(hashSetOf()) { it.profile.tail }
 
+        /** EN-DC 也要試 LTE 這輪沒選中的配置。候選仍只從原廠 CMN、RES 及單頻資料推回。 */
+        fun forEndc(offer: (Int, List<Int>) -> Unit) {
+            for (band in single.keys) for (layers in listOf(2, 4)) for (ul in listOf(false, true)) {
+                for (choice in choices(Role(band, layers, ul))) offer(band, choice.radio.values)
+            }
+        }
+
         fun pick(descriptors: List<ByteKey>): List<List<Int>>? {
             if (descriptors.size != 2 || !descriptors.all { eligible(it.bytes) }) return null
             val (primary, secondary) = descriptors.map { role(it.bytes) }

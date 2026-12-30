@@ -51,6 +51,15 @@
     <string name="restart_modem">モデムを再起動</string>
     <string name="build">組み合わせを探す</string>
     <string name="options_reset">オプションを初期値に戻す</string>
+    <string name="option_endc_trial">EN-DC の拡張（試験機能）</string>
+    <string name="option_endc_trial_note">すべてのカードを統合した後、LTE と CMN 合成のリソースで EN-DC を追加します。他のカードでのみ使われる 041d 設定を含み、実機では未検証です。</string>
+    <string name="endc_trial_count">EN-DC をさらに %1$d 件追加（実機未検証）</string>
+    <string name="endc_trial_groups">041d 設定の使用例｜このカードの EN-DC %1$d 件、他のモードのみ %2$d 件、他のカードのみ %3$d 件</string>
+    <string name="endc_trial_more">追加した EN-DC の詳細を表示</string>
+    <string name="endc_trial_less">詳細を閉じる</string>
+    <string name="endc_trial_stock">このカードの EN-DC</string>
+    <string name="endc_trial_other">このカードの他のモードのみ</string>
+    <string name="endc_trial_peer">他のカードのみ</string>
     <string name="option_cmn">CMN による合成（試験機能）</string>
     <string name="option_cmn_note">すべてのカードを統合した後、端末の RF 経路から不足する LTE リソースを作成します。追加される組み合わせは実機で未検証です。オフにすると、従来の試験機能のみを使います。</string>
     <string name="cmn_pair_count">CMN 合成で LTE CA をさらに %1$d 件追加（実機未検証）</string>

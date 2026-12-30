@@ -1031,6 +1031,8 @@ object RfCardEndc {
         val loweredBands: List<Int>,
         /** The donor it came from in a merged build ([mergeSummaries]); empty otherwise. */
         val donorCard: String = "",
+        val evidence: EndcTrial.Evidence? = null,
+        internal val signature: List<List<Int>> = emptyList(),
     )
 
     class Dropped(val target: String, val donorRecordIndex: Int, val expression: String, val reason: String) {
@@ -1066,17 +1068,27 @@ object RfCardEndc {
      * is returned as it is. A record left out with one donor counts once, and not at all when another donor gave it.
      * [skipped] holds the donors whose EN-DC step failed; when none ran, [endcBefore] is the base card's count.
      */
-    fun mergeSummaries(reports: List<Pair<String, Summary>>, skipped: Map<String, String> = emptyMap(), endcBefore: Int = 0): Summary {
-        if (reports.size == 1 && skipped.isEmpty()) return reports[0].second
+    fun mergeSummaries(reports: List<Pair<String, Summary>>, skipped: Map<String, String> = emptyMap(), endcBefore: Int = 0,
+                       finalCard: Card? = null): Summary {
+        if (reports.size == 1 && skipped.isEmpty() && finalCard == null) return reports[0].second
         if (reports.isEmpty()) return Summary(endcBefore, 0, endcBefore, 0, emptyMap(), emptyList(), skippedDonors = skipped)
         val first = reports.first().second
         val last = reports.lastOrNull { it.second.endcAdded > 0 }?.second ?: first
         val targets = LinkedHashMap<String, MutableList<Variant>>()
         val rows = java.util.TreeMap<Int, Int>()
+        val positions = hashMapOf<Pair<Int, List<List<Int>>>, Int>()
+        if (finalCard != null) for (field in ENDC_FIELDS) {
+            for ((i, row) in finalCard.rows[field].orEmpty().withIndex()) {
+                positions[field to sortedSignature(finalCard.components(row).map { descriptorSignature(it.descriptor) })] = i
+            }
+        }
         for ((card, report) in reports) {
             for ((target, variants) in report.targets) {
                 targets.getOrPut(target) { mutableListOf() }.addAll(
-                    variants.map { Variant(it.donorRecordIndex, it.rrcExpression, it.field, it.donorRow, it.finalRow, it.loweredBands, card) },
+                    variants.map {
+                        val pos = if (finalCard == null) it.finalRow else positions.getValue(it.field to it.signature)
+                        Variant(it.donorRecordIndex, it.rrcExpression, it.field, it.donorRow, pos, it.loweredBands, card, it.evidence, it.signature)
+                    },
                 )
             }
             report.routeRowsAppended.forEach { (number, count) -> rows[number] = (rows[number] ?: 0) + count }
@@ -1099,7 +1111,7 @@ object RfCardEndc {
             nrResourcesAfter = last.nrResourcesAfter,
             descriptorsAfter = last.descriptorsAfter,
             mappingsAfter = last.mappingsAfter,
-            addedByDonor = reports.associateTo(LinkedHashMap()) { it.first to it.second.endcAdded },
+            addedByDonor = reports.groupBy { it.first }.mapValues { (_, entries) -> entries.sumOf { it.second.endcAdded } },
             skippedDonors = skipped,
         )
     }
@@ -1158,6 +1170,14 @@ object RfCardEndc {
 
         /** res_endc.py own_refuses_groups: [bgs] are kept out for a band group the build does not have ([fitter]'s). */
         internal fun refusesGroups(bgs: List<ByteKey>, fitter: Fitter): Boolean = limits(bandSet(bgs)) && bgs.any { fitter.fit(it) !in groups }
+
+        /** 只補算第二輪由手機本身提供的紀錄，第一輪內建資料包的新增項目不得變成手機的先例。 */
+        internal fun afterPhoneTrial(before: ByteArray, current: ByteArray): Own {
+            if (current === before) return this
+            val rrc = Rrc(field(protobufFields(current), 7).valueBytes)
+            val added = (endcCount(before) until rrc.refs.size).map { rrc.record(it).first }
+            return Own(bandSets + added.map(::bandSet), groups + added.flatten(), whole, held)
+        }
     }
 
     /** res_endc.py band_set: the bands of a record, LTE (1) and NR (2) apart, whatever their class, bandwidth and layers. */
@@ -1234,6 +1254,7 @@ object RfCardEndc {
     ) {
         var row: List<Int>? = null
         var finalRow = -1
+        var evidence: EndcTrial.Evidence? = null
     }
 
     /**
@@ -1255,6 +1276,7 @@ object RfCardEndc {
         donorCard: String = "",
         own: Own? = null,
         sortVariants: Boolean = true,
+        trial: EndcTrial? = null,
     ): Pair<ByteArray, Summary> {
         if (!hasEndc(raw)) throw IllegalArgumentException(NO_ENDC)
         if (!hasEndc(donorRaw)) throw IllegalArgumentException(NO_DONOR_ENDC)
@@ -1264,7 +1286,9 @@ object RfCardEndc {
         val rrcRaw = field(protobufFields(raw), 7).valueBytes
         val rrc = Rrc(rrcRaw)
         val donorRrc = Rrc(field(protobufFields(donorRaw), 7).valueBytes)
-        val translator = if (translators == null || donorCard.isEmpty()) Translator(stock, donor, cmnRaw)
+        // 實驗選路不能沿用單卡搜尋的結果，也不能改變普通選路的快取。
+        val translator = if (trial != null) Translator(stock, donor, cmnRaw).also(trial::expand)
+        else if (translators == null || donorCard.isEmpty()) Translator(stock, donor, cmnRaw)
         else translators.byDonor.getOrPut(donorCard) { Translator(stock, donor, cmnRaw) } as Translator
         val ki = RfDescriptor.isKi(card.descriptors[0].bytes)
 
@@ -1398,6 +1422,14 @@ object RfCardEndc {
                 plan.row = existing
                 plan.resources = resources
             }
+            if (trial != null) {
+                val actual = plan.descriptors.zip(plan.resources).map { (d, values) ->
+                    Comp(RfDescriptor.tech(d.bytes), RfDescriptor.band(d.bytes), RfDescriptor.hasUl(d.bytes), d, values,
+                        RfDescriptor.contiguousNr(d.bytes))
+                }
+                if (translator.check(actual.zip(plan.resources)) != null) continue
+                plan.evidence = trial.assess(actual) ?: continue
+            }
             kept.add(plan)
         }
         planned.retainAll(kept.toSet())
@@ -1499,7 +1531,8 @@ object RfCardEndc {
         val targets = LinkedHashMap<String, MutableList<Variant>>()
         for (plan in planned) {
             targets.getOrPut(plan.target) { mutableListOf() }.add(
-                Variant(plan.donorRecordIndex, plan.expression, plan.field, plan.donorRow, plan.finalRow, plan.loweredBands),
+                Variant(plan.donorRecordIndex, plan.expression, plan.field, plan.donorRow, plan.finalRow, plan.loweredBands,
+                    evidence = plan.evidence, signature = sortedSignature(plan.descriptors.map(::descriptorSignature))),
             )
         }
         return newRaw to Summary(

@@ -31,6 +31,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import im.hiroki.rfcardstudio.BuildConfig
 import im.hiroki.rfcardstudio.R
 import im.hiroki.rfcardstudio.rfcard.FiveGPack
+import im.hiroki.rfcardstudio.rfcard.EndcTrial
 import im.hiroki.rfcardstudio.rfcard.RfCardDonor
 import im.hiroki.rfcardstudio.rfcard.RfCardEndc
 import im.hiroki.rfcardstudio.rfcard.RfCardNrca
@@ -239,6 +242,7 @@ private fun Sources(choice: RfCardDonor.Choice, picked: RfCardDonor.Candidate, i
         Text(stringResource(R.string.cmn_pair_count, summary.cmnPairs.size), style = MaterialTheme.typography.titleSmall)
         Quiet(summary.cmnPairs.keys.joinToString("\n"))
     }
+    EndcTrialInfo(summary.trialEndc, details = true)
     if (picked === choice.merged) {
         val cards = summary.addedByDonor.keys + summary.endc?.addedByDonor.orEmpty().keys + summary.nrca?.addedByDonor.orEmpty().keys
         Column(Modifier.fillMaxWidth()) {
@@ -287,6 +291,32 @@ private fun SourceRow(values: List<String>, header: Boolean = false) {
 }
 
 @Composable
+internal fun EndcTrialInfo(entries: List<RfCardEndc.Variant>, details: Boolean = false) {
+    if (entries.isEmpty()) return
+    Text(stringResource(R.string.endc_trial_count, entries.size),
+        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    val groups = entries.groupBy { it.evidence }
+    Quiet(stringResource(R.string.endc_trial_groups, groups[EndcTrial.Evidence.ENDC].orEmpty().size,
+        groups[EndcTrial.Evidence.OTHER].orEmpty().size, groups[EndcTrial.Evidence.PEER].orEmpty().size))
+    if (details) {
+        val show = remember(entries) { mutableStateOf(false) }
+        TextButton(onClick = { show.value = !show.value }) {
+            Text(stringResource(if (show.value) R.string.endc_trial_less else R.string.endc_trial_more))
+        }
+        if (show.value) for (tier in EndcTrial.Evidence.entries) {
+            val rows = groups[tier] ?: continue
+            val label = when (tier) {
+                EndcTrial.Evidence.ENDC -> R.string.endc_trial_stock
+                EndcTrial.Evidence.OTHER -> R.string.endc_trial_other
+                EndcTrial.Evidence.PEER -> R.string.endc_trial_peer
+            }
+            Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
+            Quiet(rows.joinToString("\n") { "${it.rrcExpression}  ·  ${it.donorCard} #${it.donorRecordIndex}" })
+        }
+    }
+}
+
+@Composable
 private fun LookFor(state: UiState, idle: Boolean, onChange: (Options) -> Unit, onTest: () -> Unit) = Part(R.string.options) {
     val options = state.options
     val pack = state.phone?.builtInPack
@@ -300,6 +330,12 @@ private fun LookFor(state: UiState, idle: Boolean, onChange: (Options) -> Unit, 
         }
     }
     SwitchRow(R.string.option_endc, stringResource(R.string.option_endc_note), options.endc, idle) { onChange(options.copy(endc = it)) }
+    if (BuildConfig.LTE_PAIR_TRIAL) {
+        SwitchRow(R.string.option_endc_trial, stringResource(R.string.option_endc_trial_note), options.endcTrialActive,
+            idle && options.endc && options.experimentalLtePairs && options.experimentalCmn) {
+            onChange(options.copy(experimentalEndc = it))
+        }
+    }
     SwitchRow(R.string.option_nrca, stringResource(R.string.option_nrca_note), options.nrca, idle) { onChange(options.copy(nrca = it)) }
     if (pack != null) {
         val has5G = options.endc || options.nrca

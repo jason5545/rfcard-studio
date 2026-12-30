@@ -139,7 +139,10 @@ data class Options(
     val useBuiltInPack: Boolean = false,
     val experimentalLtePairs: Boolean = false,
     val experimentalCmn: Boolean = false,
-)
+    val experimentalEndc: Boolean = false,
+) {
+    val endcTrialActive get() = experimentalEndc && experimentalLtePairs && experimentalCmn && endc
+}
 
 sealed interface Notice {
     /**
@@ -295,6 +298,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             useBuiltInPack = saved.getBoolean("more_cards", d.useBuiltInPack),
             experimentalLtePairs = BuildConfig.LTE_PAIR_TRIAL && saved.getBoolean("lte_pair_trial", true),
             experimentalCmn = BuildConfig.LTE_PAIR_TRIAL && saved.getBoolean("cmn_trial", true),
+            experimentalEndc = BuildConfig.LTE_PAIR_TRIAL && saved.getBoolean("endc_trial", true),
         )
     }
 
@@ -309,6 +313,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             if (BuildConfig.LTE_PAIR_TRIAL) {
                 putBoolean("lte_pair_trial", options.experimentalLtePairs)
                 putBoolean("cmn_trial", options.experimentalCmn)
+                putBoolean("endc_trial", options.experimentalEndc)
             }
         }
         .apply()
@@ -620,6 +625,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
                 fiveGNewBandsOnly = held != null, fiveGHeldBands = held?.let(FiveGAddBack::wholeBands),
                 experimentalLtePairs = options.experimentalLtePairs,
                 experimentalCmn = options.experimentalLtePairs && options.experimentalCmn,
+                experimentalEndc = options.endcTrialActive,
             )
             val preview = (choice.merged ?: choice.best)?.let { preview(it, phone) }
             current.update { it.copy(choice = choice, preview = preview) }
@@ -825,6 +831,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             fiveGNewBandsOnly = whole != null, fiveGWholeBands = FiveGAddBack.wholeBands(whole.orEmpty()),
             experimentalLtePairs = options.experimentalLtePairs,
             experimentalCmn = options.experimentalLtePairs && options.experimentalCmn,
+            experimentalEndc = options.endcTrialActive,
         ).also { check(it.accepted) { "the build was rejected: ${it.rejections.joinToString("; ")}" } }
         fun pair(result: RfCardGenerator.Result) = checkNotNull(preview(RfCardDonor.Candidate(RfCardDonor.MERGED, result, null, null), phone)) { "the build has no res" }
         val whole = make(null)
@@ -1106,6 +1113,9 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         state.preview?.candidate?.result?.summary?.cmnPairs?.forEach { (expression, ids) ->
             appendLine("CMN synthesis: $expression 5.31=$ids")
+        }
+        state.preview?.candidate?.result?.summary?.trialEndc?.forEach { v ->
+            appendLine("EN-DC trial: ${v.donorCard}#${v.donorRecordIndex} ${v.rrcExpression} ${v.evidence} ${v.field}/${v.finalRow}")
         }
         state.channels?.let { appendLine("Upper B28 channels: wanted ${it.wanted}, as main carrier ${it.main}") }
         appendLine()

@@ -87,6 +87,7 @@ object RfCardDonor {
         sortVariants: Boolean = true,
         experimentalLtePairs: Boolean = false,
         experimentalCmn: Boolean = false,
+        experimentalEndc: Boolean = false,
     ): Choice {
         var scanProblem: String? = null
         val phone = if (scan == null) {
@@ -137,6 +138,7 @@ object RfCardDonor {
                 base, order.map { it.card to candidates.getValue(it.card) }, targets, ulCa, lowerMimo, endc, cache, nrca, extra, fiveGNewBandsOnly, fiveGWholeBands, fiveGHeldBands, sortVariants,
                 experimentalLtePairs = experimentalLtePairs,
                 experimentalCmn = experimentalCmn,
+                experimentalEndc = experimentalEndc,
             )
             if (result.accepted) Candidate(MERGED, result, null, null) else null
         }

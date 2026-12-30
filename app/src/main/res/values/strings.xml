@@ -52,6 +52,15 @@
     <string name="restart_modem">Restart the modem</string>
     <string name="build">Find combos</string>
     <string name="options_reset">Reset options</string>
+    <string name="option_endc_trial">Experimental EN-DC expansion</string>
+    <string name="option_endc_trial_note">After merging all cards, try LTE and CMN resources for EN-DC. Includes 041d settings seen only on other cards. These routes have not been tested on a phone.</string>
+    <string name="endc_trial_count">Additional EN-DC records (untested) · %1$d</string>
+    <string name="endc_trial_groups">041d settings on this card in EN-DC · %1$d, other modes only · %2$d, other cards only · %3$d</string>
+    <string name="endc_trial_more">Show additional EN-DC records</string>
+    <string name="endc_trial_less">Hide records</string>
+    <string name="endc_trial_stock">This card · EN-DC</string>
+    <string name="endc_trial_other">This card · other modes only</string>
+    <string name="endc_trial_peer">Other cards only</string>
     <string name="option_cmn">Experimental CMN synthesis</string>
     <string name="option_cmn_note">After merging all cards, use the phone’s RF paths to build missing LTE resources. These combinations have not been tested on a phone. Turn this off to keep only the previous experimental routes.</string>
     <string name="cmn_pair_count">CMN synthesis added %1$d untested LTE CA combinations</string>

@@ -24,7 +24,6 @@ internal class CmnRouteAppender(
     }
     private val added = linkedMapOf<ByteKey, List<Int>>()
     val pairs = linkedMapOf<String, List<Int>>()
-    val mergedResources get() = original.r31
 
     private fun <T> MutableList<T>.intern(value: T): Int {
         val i = indexOf(value)
