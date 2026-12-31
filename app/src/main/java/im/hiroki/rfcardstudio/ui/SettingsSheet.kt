@@ -242,7 +242,7 @@ private fun Sources(choice: RfCardDonor.Choice, picked: RfCardDonor.Candidate, i
         Text(stringResource(R.string.cmn_pair_count, summary.cmnPairs.size), style = MaterialTheme.typography.titleSmall)
         Quiet(summary.cmnPairs.keys.joinToString("\n"))
     }
-    EndcTrialInfo(summary.trialEndc, details = true)
+    EndcExpansionInfo(summary.trialEndc, details = true)
     if (picked === choice.merged) {
         val cards = summary.addedByDonor.keys + summary.endc?.addedByDonor.orEmpty().keys + summary.nrca?.addedByDonor.orEmpty().keys
         Column(Modifier.fillMaxWidth()) {
@@ -291,24 +291,24 @@ private fun SourceRow(values: List<String>, header: Boolean = false) {
 }
 
 @Composable
-internal fun EndcTrialInfo(entries: List<RfCardEndc.Variant>, details: Boolean = false) {
+internal fun EndcExpansionInfo(entries: List<RfCardEndc.Variant>, details: Boolean = false) {
     if (entries.isEmpty()) return
-    Text(stringResource(R.string.endc_trial_count, entries.size),
+    Text(stringResource(R.string.endc_expansion_count, entries.size),
         style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     val groups = entries.groupBy { it.evidence }
-    Quiet(stringResource(R.string.endc_trial_groups, groups[EndcTrial.Evidence.ENDC].orEmpty().size,
+    Quiet(stringResource(R.string.endc_expansion_groups, groups[EndcTrial.Evidence.ENDC].orEmpty().size,
         groups[EndcTrial.Evidence.OTHER].orEmpty().size, groups[EndcTrial.Evidence.PEER].orEmpty().size))
     if (details) {
         val show = remember(entries) { mutableStateOf(false) }
         TextButton(onClick = { show.value = !show.value }) {
-            Text(stringResource(if (show.value) R.string.endc_trial_less else R.string.endc_trial_more))
+            Text(stringResource(if (show.value) R.string.endc_expansion_less else R.string.endc_expansion_more))
         }
         if (show.value) for (tier in EndcTrial.Evidence.entries) {
             val rows = groups[tier] ?: continue
             val label = when (tier) {
-                EndcTrial.Evidence.ENDC -> R.string.endc_trial_stock
-                EndcTrial.Evidence.OTHER -> R.string.endc_trial_other
-                EndcTrial.Evidence.PEER -> R.string.endc_trial_peer
+                EndcTrial.Evidence.ENDC -> R.string.endc_expansion_stock
+                EndcTrial.Evidence.OTHER -> R.string.endc_expansion_other
+                EndcTrial.Evidence.PEER -> R.string.endc_expansion_peer
             }
             Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
             Quiet(rows.joinToString("\n") { "${it.rrcExpression}  ·  ${it.donorCard} #${it.donorRecordIndex}" })
@@ -320,21 +320,17 @@ internal fun EndcTrialInfo(entries: List<RfCardEndc.Variant>, details: Boolean =
 private fun LookFor(state: UiState, idle: Boolean, onChange: (Options) -> Unit, onTest: () -> Unit) = Part(R.string.options) {
     val options = state.options
     val pack = state.phone?.builtInPack
-    if (BuildConfig.LTE_PAIR_TRIAL) {
-        SwitchRow(R.string.option_lte_pair, stringResource(R.string.option_lte_pair_note), options.experimentalLtePairs, idle) {
-            onChange(options.copy(experimentalLtePairs = it))
-        }
-        SwitchRow(R.string.option_cmn, stringResource(R.string.option_cmn_note),
-            options.experimentalLtePairs && options.experimentalCmn, idle && options.experimentalLtePairs) {
-            onChange(options.copy(experimentalCmn = it))
-        }
+    val routes = options.routes
+    SwitchRow(R.string.option_lte_pair, stringResource(R.string.option_lte_pair_note), routes.ltePairs, idle) {
+        onChange(options.copy(routes = routes.copy(ltePairs = it)))
+    }
+    SwitchRow(R.string.option_cmn, stringResource(R.string.option_cmn_note), routes.useCmn, idle && routes.ltePairs) {
+        onChange(options.copy(routes = routes.copy(cmnSynthesis = it)))
     }
     SwitchRow(R.string.option_endc, stringResource(R.string.option_endc_note), options.endc, idle) { onChange(options.copy(endc = it)) }
-    if (BuildConfig.LTE_PAIR_TRIAL) {
-        SwitchRow(R.string.option_endc_trial, stringResource(R.string.option_endc_trial_note), options.endcTrialActive,
-            idle && options.endc && options.experimentalLtePairs && options.experimentalCmn) {
-            onChange(options.copy(experimentalEndc = it))
-        }
+    SwitchRow(R.string.option_endc_expansion, stringResource(R.string.option_endc_expansion_note),
+        routes.useEndcExpansion(options.endc), idle && options.endc && routes.useCmn) {
+        onChange(options.copy(routes = routes.copy(endcExpansion = it)))
     }
     SwitchRow(R.string.option_nrca, stringResource(R.string.option_nrca_note), options.nrca, idle) { onChange(options.copy(nrca = it)) }
     if (pack != null) {

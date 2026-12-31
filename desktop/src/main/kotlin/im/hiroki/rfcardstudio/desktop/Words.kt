@@ -113,6 +113,22 @@ internal class Words(val hant: Boolean, private val windows: Boolean = System.ge
     )
 
     val options = t("Combo options", "組合選項")
+    val ltePairs = t("Two-band LTE routing", "LTE 雙頻選路")
+    val ltePairsNote = t("Use the phone’s existing resources to add LTE band pairs when merging all cards.", "全部合併時，用手機原有的射頻資源補上 LTE 雙頻組合。")
+    val cmnSynthesis = t("CMN resource synthesis", "CMN 資源合成")
+    val cmnSynthesisNote = t("Build missing LTE resources from the phone’s RF paths. Requires two-band LTE routing.", "用手機的射頻路徑組出缺少的 LTE 資源。需開啟 LTE 雙頻選路。")
+    val endcExpansion = t("EN-DC expansion", "EN-DC 擴充")
+    val endcExpansionNote = t("Use LTE routes and CMN resources for additional EN-DC combos. Requires EN-DC and CMN synthesis.", "用 LTE 路由和 CMN 資源補上更多 EN-DC 組合。需開啟 EN-DC 和 CMN 資源合成。")
+    fun routeCounts(pairs: Int, cmn: Int, endc: Int) = t("LTE pairs +$pairs · CMN +$cmn · EN-DC +$endc", "LTE 雙頻 +$pairs · CMN 合成 +$cmn · EN-DC 擴充 +$endc")
+    fun evidence(endc: Int, other: Int, peer: Int) = t(
+        "041d settings on this card in EN-DC · $endc, other modes only · $other, other cards only · $peer",
+        "041d 設定先例｜本卡 EN-DC $endc 筆、僅本卡其他模式 $other 筆、僅其他卡 $peer 筆",
+    )
+    val showRoutes = t("Show added routes", "查看新增路由")
+    val hideRoutes = t("Hide added routes", "收合新增路由")
+    val stockEndc = t("This card · EN-DC", "本卡 EN-DC")
+    val stockOther = t("This card · other modes only", "僅本卡其他模式")
+    val peerOnly = t("Other cards only", "僅其他卡")
     val optionEndc = "EN-DC"
     val optionEndcNote = t("Use LTE and 5G together.", "同時使用 LTE 和 5G。")
     val optionNrca = t("NR-CA (5G SA)", "NR-CA（5G SA）")

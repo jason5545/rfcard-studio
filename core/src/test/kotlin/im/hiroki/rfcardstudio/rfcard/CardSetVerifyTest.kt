@@ -50,12 +50,13 @@ private const val MERGED_NEW = "merged+new"
 private const val MERGED_SOME = "merged+some"
 
 class CardSetVerifyTest {
-    // 與手機一致，只對合併版啟用實驗選路，單卡照原來的方式排名。
-    private val trialPairs = System.getenv("RFCARD_VERIFY_LTE_PAIRS") == "1"
-    private val trialCmn = System.getenv("RFCARD_VERIFY_CMN") == "1"
-    private val trialEndc = System.getenv("RFCARD_VERIFY_ENDC_TRIAL") == "1"
     private val sortVariants = System.getenv("RFCARD_SORT_VARIANTS") != "0"
-
+    // 正式排序跟隨 App 預設值。指定個別步驟或比對舊版 Python 時保留原本的選擇方式。
+    private val routes = run {
+        val flags = listOf("RFCARD_VERIFY_LTE_PAIRS", "RFCARD_VERIFY_CMN", "RFCARD_VERIFY_ENDC_TRIAL").map(System::getenv)
+        if (sortVariants && flags.all { it == null }) RouteOptions()
+        else RouteOptions(flags[0] == "1", flags[1] == "1", flags[2] == "1")
+    }
 
     /**
      * One build, kept small: 3,660 builds of big cards do not fit in memory with their bytes, so only the summary
@@ -126,9 +127,9 @@ class CardSetVerifyTest {
             nrca = RfCardGenerator.DEFAULT_NRCA, fiveGOnly = fiveGOnly, fiveGNewBandsOnly = fiveGNewBandsOnly,
             fiveGWholeBands = FiveGAddBack.wholeBands(fiveGWholeBands),
             sortVariants = sortVariants,
-            experimentalLtePairs = trialPairs && (donors.size > 1 || fiveGOnly.isNotEmpty()),
-            experimentalCmn = trialCmn,
-            experimentalEndc = trialEndc,
+            experimentalLtePairs = routes.ltePairs && (donors.size > 1 || fiveGOnly.isNotEmpty()),
+            experimentalCmn = routes.useCmn,
+            experimentalEndc = routes.useEndcExpansion(RfCardGenerator.DEFAULT_ENDC),
         )
 
     /**

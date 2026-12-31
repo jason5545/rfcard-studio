@@ -67,8 +67,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import im.hiroki.rfcardstudio.rfcard.EndcTrial
 import im.hiroki.rfcardstudio.rfcard.RfCardDonor
 import im.hiroki.rfcardstudio.rfcard.RfCardEndc
+import im.hiroki.rfcardstudio.rfcard.RfCardGenerator
 import im.hiroki.rfcardstudio.rfcard.RfCardInspect
 import im.hiroki.rfcardstudio.rfcard.RfCardInspect.Carrier
 import im.hiroki.rfcardstudio.rfcard.RfCardInspect.Combo
@@ -338,7 +340,10 @@ private fun Side(state: UiState, actions: Actions, words: Words, modifier: Modif
             if (phone == null) {
                 Button(actions.check, Modifier.fillMaxWidth(), enabled = idle) { Text(words.read) }
             } else {
-                OutlinedButton(actions.check, Modifier.fillMaxWidth(), enabled = idle) { Text(words.checkAgain) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(actions.check, Modifier.weight(1f), enabled = idle) { Text(words.checkAgain) }
+                    if (cards != null) Button(actions.build, Modifier.weight(1f), enabled = idle) { Text(words.build) }
+                }
             }
 
             phone?.cardsProblem?.let { problem ->
@@ -352,11 +357,40 @@ private fun Side(state: UiState, actions: Actions, words: Words, modifier: Modif
                 }
             }
 
+            val choice = state.choice
+            if (choice != null && cards != null) {
+                if (preview == null) {
+                    Quiet(words.resultNone)
+                } else {
+                    // What goes to the phone comes before where it is from: with forty cards that list is long.
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (preview.same) Quiet(words.resultSame)
+                        preview.candidate.result.summary?.let { RouteAdditions(it, words) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Button({ onAsk(Ask.MODIFIED) }, Modifier.weight(1f), enabled = idle && !preview.same) { Text(words.write) }
+                            OutlinedButton(actions.export, enabled = idle) { Text(words.export) }
+                            TextButton(actions.discard, enabled = idle) { Text(words.discard) }
+                        }
+                        Quiet(words.exportNote)
+                    }
+                }
+            }
+
             if (cards != null) {
                 Part(words.options) {
                     val options = settings.options
                     fun set(next: Options) = actions.change(settings.copy(options = next))
+                    val routes = options.routes
+                    Toggle(words.ltePairs, words.ltePairsNote, routes.ltePairs, idle) {
+                        set(options.copy(routes = routes.copy(ltePairs = it)))
+                    }
+                    Toggle(words.cmnSynthesis, words.cmnSynthesisNote, routes.useCmn, idle && routes.ltePairs) {
+                        set(options.copy(routes = routes.copy(cmnSynthesis = it)))
+                    }
                     Toggle(words.optionEndc, words.optionEndcNote, options.endc, idle) { set(options.copy(endc = it)) }
+                    Toggle(words.endcExpansion, words.endcExpansionNote, routes.useEndcExpansion(options.endc), idle && options.endc && routes.useCmn) {
+                        set(options.copy(routes = routes.copy(endcExpansion = it)))
+                    }
                     Toggle(words.optionNrca, words.optionNrcaNote, options.nrca, idle) { set(options.copy(nrca = it)) }
                     Toggle(words.optionUlCa, words.optionUlCaNote, options.ulCa, idle) { set(options.copy(ulCa = it)) }
                     Toggle(words.optionLowerMimo, words.optionLowerMimoNote, options.lowerMimo, idle) { set(options.copy(lowerMimo = it)) }
@@ -367,27 +401,11 @@ private fun Side(state: UiState, actions: Actions, words: Words, modifier: Modif
                             options.useBuiltInPack && fiveG, idle && fiveG,
                         ) { set(options.copy(useBuiltInPack = it)) }
                     }
-                    Button(actions.build, Modifier.fillMaxWidth().padding(top = 6.dp), enabled = idle) { Text(words.build) }
                 }
             }
 
-            val choice = state.choice
-            if (choice != null && cards != null) {
-                if (preview == null) {
-                    Quiet(words.resultNone)
-                } else {
-                    // What goes to the phone comes before where it is from: with forty cards that list is long.
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (preview.same) Quiet(words.resultSame)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Button({ onAsk(Ask.MODIFIED) }, Modifier.weight(1f), enabled = idle && !preview.same) { Text(words.write) }
-                            OutlinedButton(actions.export, enabled = idle) { Text(words.export) }
-                            TextButton(actions.discard, enabled = idle) { Text(words.discard) }
-                        }
-                        Quiet(words.exportNote)
-                    }
-                    Sources(choice, preview.candidate, idle, words, actions.pick)
-                }
+            if (choice != null && cards != null && preview != null) {
+                Sources(choice, preview.candidate, idle, words, actions.pick)
             }
 
             if (phone != null) {
@@ -520,6 +538,37 @@ private fun Toggle(title: String, note: String, checked: Boolean, enabled: Boole
     }
 }
 
+@Composable
+private fun RouteAdditions(summary: RfCardGenerator.Summary, words: Words) {
+    val pairs = summary.experimentalPairs
+    val cmn = summary.cmnPairs
+    val endc = remember(summary) { summary.trialEndc }
+    if (pairs.isEmpty() && cmn.isEmpty() && endc.isEmpty()) return
+    var expanded by remember(summary) { mutableStateOf(false) }
+    Text(words.routeCounts(pairs.size, cmn.size, endc.size), style = MaterialTheme.typography.titleSmall)
+    val groups = remember(endc) { endc.groupBy { it.evidence } }
+    if (endc.isNotEmpty()) {
+        Quiet(words.evidence(groups[EndcTrial.Evidence.ENDC].orEmpty().size,
+            groups[EndcTrial.Evidence.OTHER].orEmpty().size, groups[EndcTrial.Evidence.PEER].orEmpty().size))
+    }
+    TextButton({ expanded = !expanded }) { Text(if (expanded) words.hideRoutes else words.showRoutes) }
+    if (!expanded) return
+    for ((label, rows) in listOf(words.ltePairs to pairs, words.cmnSynthesis to cmn)) {
+        if (rows.isEmpty()) continue
+        Text(label, style = MaterialTheme.typography.titleSmall)
+        Quiet(rows.keys.joinToString("\n"))
+    }
+    for (tier in EndcTrial.Evidence.entries) {
+        val rows = groups[tier] ?: continue
+        Text(when (tier) {
+            EndcTrial.Evidence.ENDC -> words.stockEndc
+            EndcTrial.Evidence.OTHER -> words.stockOther
+            EndcTrial.Evidence.PEER -> words.peerOnly
+        }, style = MaterialTheme.typography.titleSmall)
+        Quiet(rows.joinToString("\n") { "${it.rrcExpression}  ·  ${it.donorCard} #${it.donorRecordIndex}" })
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Sources(choice: RfCardDonor.Choice, picked: RfCardDonor.Candidate, idle: Boolean, words: Words, onPick: (RfCardDonor.Candidate) -> Unit) = Part(words.sources) {
@@ -608,10 +657,14 @@ private fun Main(state: UiState, actions: Actions, words: Words, modifier: Modif
                     for (band in inKind) Band(band, band.bandName in bands) { name -> bands = if (name in bands) bands - name else bands + name }
                 }
             }
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(words.listCount(rows.size), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            FlowRow(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(words.listCount(rows.size), style = MaterialTheme.typography.titleSmall)
                 for ((range, label) in listOf(Range.LOW to words.rangeLow, Range.MID to words.rangeMid, Range.HIGH to words.rangeHigh, Range.C_BAND to words.rangeCBand)) {
-                    Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(Modifier.size(9.dp).background(range.tint))
                         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

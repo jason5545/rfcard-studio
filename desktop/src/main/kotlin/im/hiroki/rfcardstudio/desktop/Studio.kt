@@ -24,6 +24,7 @@ import im.hiroki.rfcardstudio.rfcard.RfCardPhone
 import im.hiroki.rfcardstudio.rfcard.RfCardRffe
 import im.hiroki.rfcardstudio.rfcard.RfCardSubband
 import im.hiroki.rfcardstudio.rfcard.RfCardZlib
+import im.hiroki.rfcardstudio.rfcard.RouteOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -62,6 +63,7 @@ data class Options(
     val nrca: Boolean = RfCardGenerator.DEFAULT_NRCA,
     /** Add EN-DC and NR-CA combos from the pack that comes with the app; the merged build only. */
     val useBuiltInPack: Boolean = false,
+    val routes: RouteOptions = RouteOptions(),
 )
 
 data class Settings(
@@ -212,6 +214,7 @@ class Studio(
             options = Options(
                 store.getBoolean("ul_ca", o.ulCa), store.getBoolean("lower_mimo", o.lowerMimo), store.getBoolean("endc", o.endc),
                 store.getBoolean("nrca", o.nrca), store.getBoolean("more_cards", o.useBuiltInPack),
+                routes = RouteOptions.load(store::getBoolean),
             ),
             language = store.get("language", d.language),
         )
@@ -227,6 +230,7 @@ class Studio(
         store.putBoolean("endc", settings.options.endc)
         store.putBoolean("nrca", settings.options.nrca)
         store.putBoolean("more_cards", settings.options.useBuiltInPack)
+        settings.options.routes.save(store::putBoolean)
         store.put("language", settings.language)
         runCatching { store.flush() }
     }
@@ -373,6 +377,9 @@ class Studio(
             val fiveGOnly = if (options.useBuiltInPack && (options.endc || options.nrca)) cards.builtInPack?.cards().orEmpty() else emptyMap()
             val choice = RfCardDonor.choose(
                 phone.card, base, cards.files, null, phone.scan, null, options.ulCa, options.lowerMimo, options.endc, options.nrca, fiveGOnly,
+                experimentalLtePairs = options.routes.ltePairs,
+                experimentalCmn = options.routes.useCmn,
+                experimentalEndc = options.routes.useEndcExpansion(options.endc),
             )
             val preview = (choice.merged ?: choice.best)?.let { preview(it, phone, cards) }
             current.update { it.copy(choice = choice, preview = preview) }

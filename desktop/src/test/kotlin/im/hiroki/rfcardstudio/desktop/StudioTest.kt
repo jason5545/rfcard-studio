@@ -10,6 +10,7 @@ import im.hiroki.rfcardstudio.rfcard.RfCardInspect
 import im.hiroki.rfcardstudio.rfcard.RfCardMbn
 import im.hiroki.rfcardstudio.rfcard.RfCardPhone
 import im.hiroki.rfcardstudio.rfcard.RfCardRffe
+import im.hiroki.rfcardstudio.rfcard.RouteOptions
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -57,6 +58,26 @@ class StudioTest {
     private fun prefs() = Preferences.userRoot().node("im/hiroki/rfcardstudio/desktop-test-${System.nanoTime()}")
 
     @Test
+    fun routingPreferencesSurviveRestartAndAParentSwitch() {
+        val store = prefs()
+        val data = Files.createTempDirectory("rfcard-routing").toFile()
+        try {
+            fun open() = Studio(store, opener(FakeModem()), data)
+            val studio = open()
+            val settings = studio.state.value.settings
+            assertEquals(RouteOptions(true, true, true), settings.options.routes)
+            val off = RouteOptions(ltePairs = false, cmnSynthesis = true, endcExpansion = false)
+            studio.change(settings.copy(options = settings.options.copy(routes = off)))
+            val reloaded = open().state.value.settings.options.routes
+            assertEquals(off, reloaded)
+            assertTrue(!reloaded.useCmn && reloaded.copy(ltePairs = true).useCmn)
+        } finally {
+            store.removeNode()
+            data.deleteRecursively()
+        }
+    }
+
+    @Test
     fun checksBuildsWritesAndRemoves() {
         val fixtures = fixtures()
         val scan = File(fixtures, "rffe_scan.dat").readBytes()
@@ -86,7 +107,14 @@ class StudioTest {
             val options = state.settings.options
             val expected = RfCardDonor.choose(
                 "0542", cards.files.getValue("0542"), cards.files, null, scan, null, options.ulCa, options.lowerMimo, options.endc, options.nrca,
+                experimentalLtePairs = true, experimentalCmn = true, experimentalEndc = true,
             ).merged!!.result.efsRes!!
+            val summary = preview.candidate.result.summary!!
+            assertEquals(12, summary.experimentalPairs.size)
+            assertEquals(6, summary.cmnPairs.size)
+            assertEquals(73, summary.trialEndc.size)
+            assertEquals(785, preview.contents.counts.lte)
+            assertEquals(507, preview.contents.counts.endc)
             assertArrayEquals(expected, preview.res)
             assertArrayEquals(cards.stockCmn, preview.cmn)
             assertTrue(preview.contents.counts.lte > cards.stock.counts.lte)

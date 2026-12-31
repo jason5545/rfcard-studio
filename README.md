@@ -16,8 +16,8 @@ finds the combos your card lacks, keeps only those your hardware has the paths f
 modem looks first. The modem's own file is never touched: remove the override and everything is as it was.
 
 It takes every combo the other cards have, LTE CA, uplink CA and EN-DC alike, wherever in the world they are used,
-and lowers a band to two antennas where four do not fit. On a OnePlus 13 (card 0542) that is 132 → 767 LTE CA and
-64 → 434 EN-DC combos.
+and lowers a band to two antennas where four do not fit. In an offline build for the OnePlus 13 (OxygenOS 16.0.10.600,
+card 0542), the 1.4.17 defaults increased LTE CA from 132 to 785 records and EN-DC from 64 to 507.
 
 > [!WARNING]
 > The app has read back overrides on the OnePlus 13 (0542), the China OnePlus 15 running the international ROM
@@ -56,6 +56,20 @@ Cutting combos until the trouble stops is not a fix. Anyone who wants fewer comb
 Some versions below do leave combos out. Where the reason is a rule read off the stock cards, or a crash that is not
 explained yet, that is open work, not a settled limit of the hardware.
 
+## Routing options in 1.4.17
+
+The reissued Android APK has version code 35. All three switches in **Combo options** default to on in both apps.
+Upgrading from lab.4 keeps saved choices.
+
+- **Two-band LTE routing** uses existing RF resources on the phone to add LTE band pairs.
+- **CMN resource synthesis** builds missing LTE resources from the phone’s RF paths. It requires two-band LTE routing.
+- **EN-DC expansion** uses LTE routes and CMN resources to add EN-DC combos. It requires both EN-DC and CMN synthesis.
+  The preview groups 041d settings by where they appear on stock cards, including settings seen only on other cards.
+
+These options apply only when merging all cards. Turning off a prerequisite suspends the dependent options and preserves
+their settings. Installing the update leaves the modem unchanged. To apply the new combos, run **Find combos** again,
+check the preview and make a backup before writing. [Routing and offline checks](docs/cmn-trial.md)
+
 ## Phones
 
 The table compares the number of records on the stock card and in the override. Different antenna and uplink configurations count separately. The OnePlus builds used 1.4.15 and the POCO build used 1.4.2, all without the built-in 5G combos. The realme counts come from a 1.4.15 report from the phone.
@@ -82,6 +96,10 @@ The table compares the number of records on the stock card and in the override. 
 China hardware (PJZ110) on the international ROM (CPH2653). **The same card number can use different files.** On `15.0.0.864`, card 0542 uses `0542_0_0_res.dat` and `0542_0_0_cmn.dat`. On `16.0.10.600`, both names have one fewer `_0`. Starting with 1.4.17, both Android and desktop use the matching pair of paths in the firmware's MBN. If the mounted directories yield no cards, Android reads them directly from the active slot's modem firmware partition in read-only mode.
 
 **OxygenOS 15 device test.** [XDA tester tsun9100](https://xdaforums.com/t/root-rfcard-studio-more-lte-ca-en-dc-and-nr-ca-combos-from-the-rf-cards-your-qualcomm-phone-already-carries.4813740/post-90885485) wrote an override for card 0542 with 1.4.17-beta.2 on `15.0.0.864`. After the modem restarted, the app found 24 cards in the mounted firmware. The RES read back from the modem matched the offline build byte for byte, and the CMN matched the original. The app showed 132 → 747 LTE CA, 64 → 427 EN-DC and 66 → 1,606 NR-CA records. The report showed three active LTE carriers on Chunghwa Telecom (20, 10 and 20 MHz) and no spontaneous modem crashes.
+
+**Offline checks for the 1.4.17 reissue.** With all three options on and the built-in 5G pack off, 0542 yielded
+762 LTE CA and 499 EN-DC records on 15.0.0.864, and 785 and 507 on 16.0.10.600. Enabling the pack on 16.0.10.600
+raised EN-DC to 630. The beta.2 device report above used none of the three routing options.
 
 Every version below was checked offline on all 43 cards.
 
@@ -153,7 +171,7 @@ The OnePlus 15R / Ace 6T, OnePlus 16 and POCO results come from offline tests on
 from the phone report. We checked the routes in the attached override.
 
 The China cards end up with fewer
-combos than the same phone's international cards ship with (0542: 767 against 1,445 on 0550), so the modem has
+combos than the same phone's international cards ship with (785 LTE CA records on 0542 in 1.4.17 on OxygenOS 16, compared with 1,445 on 0550), so the modem has
 handled tables that size before; an international card as the phone's own ends up above any stock card.
 
 ## Using it

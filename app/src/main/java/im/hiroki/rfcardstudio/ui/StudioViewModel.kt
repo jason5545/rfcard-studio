@@ -34,6 +34,7 @@ import im.hiroki.rfcardstudio.rfcard.RfCardPhone
 import im.hiroki.rfcardstudio.rfcard.RfCardRffe
 import im.hiroki.rfcardstudio.rfcard.RfCardSubband
 import im.hiroki.rfcardstudio.rfcard.RfCardZlib
+import im.hiroki.rfcardstudio.rfcard.RouteOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -139,12 +140,8 @@ data class Options(
     val subBands: Boolean = false,
     /** 只在「全部合併」時用內建資料補上 EN-DC 和 NR-CA。 */
     val useBuiltInPack: Boolean = false,
-    val experimentalLtePairs: Boolean = false,
-    val experimentalCmn: Boolean = false,
-    val experimentalEndc: Boolean = false,
-) {
-    val endcTrialActive get() = experimentalEndc && experimentalLtePairs && experimentalCmn && endc
-}
+    val routes: RouteOptions = RouteOptions(),
+)
 
 sealed interface Notice {
     /**
@@ -300,9 +297,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             nrca = saved.getBoolean("nrca", d.nrca),
             subBands = saved.getBoolean("sub_bands", d.subBands),
             useBuiltInPack = saved.getBoolean("more_cards", d.useBuiltInPack),
-            experimentalLtePairs = BuildConfig.LTE_PAIR_TRIAL && saved.getBoolean("lte_pair_trial", true),
-            experimentalCmn = BuildConfig.LTE_PAIR_TRIAL && saved.getBoolean("cmn_trial", true),
-            experimentalEndc = BuildConfig.LTE_PAIR_TRIAL && saved.getBoolean("endc_trial", true),
+            routes = RouteOptions.load(saved::getBoolean),
         )
     }
 
@@ -313,13 +308,7 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         .putBoolean("nrca", options.nrca)
         .putBoolean("sub_bands", options.subBands)
         .putBoolean("more_cards", options.useBuiltInPack)
-        .apply {
-            if (BuildConfig.LTE_PAIR_TRIAL) {
-                putBoolean("lte_pair_trial", options.experimentalLtePairs)
-                putBoolean("cmn_trial", options.experimentalCmn)
-                putBoolean("endc_trial", options.experimentalEndc)
-            }
-        }
+        .apply { options.routes.save { key, value -> putBoolean(key, value) } }
         .apply()
 
     /** Another phone's EN-DC and NR-CA combos, which come with the app. */
@@ -625,9 +614,9 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
             val choice = RfCardDonor.choose(
                 phone.card, base, cards, null, phone.scan, null, options.ulCa, options.lowerMimo, options.endc, options.nrca, fiveGOnly,
                 fiveGNewBandsOnly = held != null, fiveGHeldBands = held?.let(FiveGAddBack::wholeBands),
-                experimentalLtePairs = options.experimentalLtePairs,
-                experimentalCmn = options.experimentalLtePairs && options.experimentalCmn,
-                experimentalEndc = options.endcTrialActive,
+                experimentalLtePairs = options.routes.ltePairs,
+                experimentalCmn = options.routes.useCmn,
+                experimentalEndc = options.routes.useEndcExpansion(options.endc),
             )
             val preview = (choice.merged ?: choice.best)?.let { preview(it, phone) }
             current.update { it.copy(choice = choice, preview = preview) }
@@ -835,9 +824,9 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         fun make(whole: Collection<String>?): RfCardGenerator.Result = RfCardGenerator.generate(
             base, donors, null, options.ulCa, options.lowerMimo, options.endc, cache, options.nrca, more,
             fiveGNewBandsOnly = whole != null, fiveGWholeBands = FiveGAddBack.wholeBands(whole.orEmpty()),
-            experimentalLtePairs = options.experimentalLtePairs,
-            experimentalCmn = options.experimentalLtePairs && options.experimentalCmn,
-            experimentalEndc = options.endcTrialActive,
+            experimentalLtePairs = options.routes.ltePairs,
+            experimentalCmn = options.routes.useCmn,
+            experimentalEndc = options.routes.useEndcExpansion(options.endc),
         ).also { check(it.accepted) { "the build was rejected: ${it.rejections.joinToString("; ")}" } }
         fun pair(result: RfCardGenerator.Result) = checkNotNull(preview(RfCardDonor.Candidate(RfCardDonor.MERGED, result, null, null), phone)) { "the build has no res" }
         val whole = make(null)
@@ -867,6 +856,8 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
                         "sim_operators" to simOperators(), "card" to phone.card, "res_path" to phone.paths.res,
                         "switches" to linkedMapOf(
                             "ul_ca" to options.ulCa, "lower_mimo" to options.lowerMimo, "endc" to options.endc, "nrca" to options.nrca,
+                            "lte_pairs" to options.routes.ltePairs, "cmn_synthesis" to options.routes.useCmn,
+                            "endc_expansion" to options.routes.useEndcExpansion(options.endc),
                             "sub_bands" to pair(kept).subBands,
                         ),
                         "pack" to linkedMapOf("name" to pack.name, "cards" to pack.ids.size),
@@ -1117,13 +1108,13 @@ class StudioViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         appendLine("Switches: ${state.options}")
         state.preview?.candidate?.result?.summary?.experimentalPairs?.forEach { (expression, ids) ->
-            appendLine("Experimental LTE: $expression 5.31=$ids")
+            appendLine("LTE band pairs: $expression 5.31=$ids")
         }
         state.preview?.candidate?.result?.summary?.cmnPairs?.forEach { (expression, ids) ->
             appendLine("CMN synthesis: $expression 5.31=$ids")
         }
         state.preview?.candidate?.result?.summary?.trialEndc?.forEach { v ->
-            appendLine("EN-DC trial: ${v.donorCard}#${v.donorRecordIndex} ${v.rrcExpression} ${v.evidence} ${v.field}/${v.finalRow}")
+            appendLine("EN-DC expansion: ${v.donorCard}#${v.donorRecordIndex} ${v.rrcExpression} ${v.evidence} ${v.field}/${v.finalRow}")
         }
         state.channels?.let { appendLine("Upper B28 channels: wanted ${it.wanted}, as main carrier ${it.main}") }
         appendLine()

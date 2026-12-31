@@ -14,11 +14,10 @@
 #   --region picks the OTA region (CN, EU, GLO, IN, ...; oplus-ota asks for CN when it is left out), so CPH2581
 #   needs --region GLO or EU; the cache folder is then MODEL-REGION.
 #
-# For the Android trial build (./gradlew -PltePairTrial=true :app:assembleRelease), run
-#   RFCARD_VERIFY_LTE_PAIRS=1 tools/verify-cards.sh SOURCE --parity none
-# Only merged builds use the experimental LTE pair planner. With Python tools at bb27cb0 or later,
-# --parity N also compares these builds with --experimental-lte-pairs.
-# Add RFCARD_VERIFY_CMN=1 for the trial CMN pass (Python reference d10e831 or later).
+# --parity none uses the 1.4.17 defaults for merged builds (LTE band pairs, CMN synthesis, EN-DC expansion).
+# To select individual passes, set RFCARD_VERIFY_LTE_PAIRS=1, RFCARD_VERIFY_CMN=1 and/or
+# RFCARD_VERIFY_ENDC_TRIAL=1. Once any is set, unspecified passes are off. Single donors stay unchanged.
+# Python parity uses historical defaults. See docs/cmn-trial.md for the separate EN-DC comparison.
 #
 # --bases limits the phone cards checked (default: every card). --parity N rebuilds the merged and best single build
 # of N bases spread by card size with res_twca_routes.py (default 4; "all" for every base, "none" to skip); --tools

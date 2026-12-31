@@ -81,8 +81,12 @@ kernel log for a modem crash nobody asked for, and Android's telephony state for
 
 ## Reproducing a build offline
 
-The same builds come out of https://github.com/jason5545/qcom-rfcard-efs-override, byte for byte, from the firmware's
-RF card files (`modem_pr/mcfg/configs/mcfg_ddr/rf/rf_config_XXXX_0_0.mbn`):
+The `lte_pairs`, `cmn_synthesis` and `endc_expansion` fields in `header.switches` record the active routing
+options as of 1.4.17. For these passes, use the matching version of RFCard Studio and the firmware's own
+card files. See https://github.com/jason5545/rfcard-studio/blob/main/docs/cmn-trial.md for the offline tests.
+
+For older builds without these passes, the historical Python command in
+https://github.com/jason5545/qcom-rfcard-efs-override uses the firmware's RF card files:
 
     python3 tools/res_twca_routes.py rf_config_<card>_0_0.mbn <donors in header.donors order> \
         --output-dir out --targets all --ul-ca --lower-mimo --endc --nrca \

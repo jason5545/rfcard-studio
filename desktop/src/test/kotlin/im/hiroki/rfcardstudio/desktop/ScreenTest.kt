@@ -22,7 +22,7 @@ import java.util.prefs.Preferences
 class ScreenTest {
 
     private fun shot(name: String, state: UiState, dark: Boolean, width: Int = 1240, height: Int = 840) {
-        val scene = ImageComposeScene(width * 2, height * 2, Density(2f)) { StudioScreen(state, Actions(), "1.4.4", dark) }
+        val scene = ImageComposeScene(width * 2, height * 2, Density(2f)) { StudioScreen(state, Actions(), "1.4.17", dark) }
         try {
             // A few frames: the first one lays out, later ones settle what was measured late.
             repeat(3) { scene.render(it * 16_000_000L) }
@@ -67,6 +67,8 @@ class ScreenTest {
             shot("2-read-zh", studio.settle(), dark = true)
             studio.build()
             val built = studio.settle()
+            val summary = requireNotNull(built.preview?.candidate?.result?.summary)
+            assertTrue(summary.experimentalPairs.isNotEmpty() && summary.cmnPairs.isNotEmpty() && summary.trialEndc.isNotEmpty())
             shot("3-built-zh", built, dark = true)
             shot("6-ftm-on-zh", built.copy(ftm = Ftm.ON), dark = true)
             shot("3-built-zh-tall", built, dark = true, height = 1500)
