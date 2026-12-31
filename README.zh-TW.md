@@ -61,7 +61,9 @@
 
 ### OnePlus 13
 
-國行硬體刷國際版 ROM（CPH2653）。**同一張 0542，在兩版韌體裡的檔名不同。** `15.0.0.864` 用 `0542_0_0_res.dat` 和 `0542_0_0_cmn.dat`，`16.0.10.600` 少一個 `_0`。1.4.15 和 1.4.16 只認後者。新版程式依 MBN 裡的完整路徑讀取，已用 `15.0.0.864` 的 24 張卡離線驗證，還沒在這版韌體上實測覆寫。
+國行硬體（PJZ110）刷國際版 ROM（CPH2653）。**同一張 0542，在兩版韌體裡的檔名不同。** `15.0.0.864` 用 `0542_0_0_res.dat` 和 `0542_0_0_cmn.dat`，`16.0.10.600` 少一個 `_0`。1.4.17 起，Android 和電腦版都依手機韌體的 MBN 選用成對的完整路徑。Android 從掛載目錄列不到卡片時，會從使用中插槽的數據機韌體分割區唯讀取出卡片。
+
+**OxygenOS 15 實測。** [XDA 測試者 tsun9100](https://xdaforums.com/t/root-rfcard-studio-more-lte-ca-en-dc-and-nr-ca-combos-from-the-rf-cards-your-qualcomm-phone-already-carries.4813740/post-90885485) 在 `15.0.0.864` 用 1.4.17-beta.2 寫入 0542。數據機重新啟動後，App 從掛載目錄讀到 24 張卡，從數據機讀回的 RES 和離線產出逐位元組相同，CMN 保留原廠內容。App 顯示 LTE CA 132 → 747、EN-DC 64 → 427、NR-CA 66 → 1,606。當時中華電信正在聚合三個 LTE 載波（20、10、20 MHz），報告沒有記錄到數據機自行當機。
 
 下面各版都用 43 張卡離線驗證過。
 
@@ -177,7 +179,7 @@ App 有繁體中文、简体中文、日本語和 English，沒有要求任何�
 
 電腦版可以尋找組合、顯示組合、寫入並讀回核對、移除覆寫檔，也能把兩個檔案存到電腦給其他工具寫入。寫入、移除、還原之前，都會先把手機上目前的狀態備份到電腦；1.4.14 起可以從備份清單選一份還原（[docs/desktop-backups.md](docs/desktop-backups.md)，英文）。它不會重新啟動任何東西，變更要等你自己重新啟動手機才生效。B28／n28 子頻段、SM8650 的舊式卡片、數據機分割區備份，這三項只有 Android App 有。
 
-安裝檔在 [Releases 頁面](https://github.com/jason5545/rfcard-studio/releases)，1.4.10、1.4.11 和 1.4.16 只更新 Android App。使用 1.4.16 的話，電腦版請下載 [1.4.15](https://github.com/jason5545/rfcard-studio/releases/tag/v1.4.15)。macOS 是 DMG（Apple Silicon，有 Developer ID 簽章並經 Apple 公證），Windows 是 MSI（x64），Linux 是 DEB（amd64），三份都內附 adb。Windows 的安裝檔沒有簽章，執行時 SmartScreen 會先擋下來，按「其他資訊」再按「仍要執行」。從原始碼執行：
+Android 和電腦版的安裝檔都在 [Releases 頁面](https://github.com/jason5545/rfcard-studio/releases)。macOS 是 DMG（Apple Silicon，有 Developer ID 簽章並經 Apple 公證），Windows 是 MSI（x64），Linux 是 DEB（amd64），三份都內附 adb。Windows 的安裝檔沒有簽章，執行時 SmartScreen 會先擋下來，按「其他資訊」再按「仍要執行」。從原始碼執行：
 
 ```sh
 ./gradlew :desktop:run                      # 開啟視窗，需要 JDK 25

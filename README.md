@@ -79,7 +79,9 @@ The table compares the number of records on the stock card and in the override. 
 
 ### OnePlus 13
 
-China hardware on the international ROM (CPH2653). **The same card number can use different files.** On `15.0.0.864`, card 0542 uses `0542_0_0_res.dat` and `0542_0_0_cmn.dat`. On `16.0.10.600`, both names have one fewer `_0`. Versions 1.4.15 and 1.4.16 only recognize the shorter names. The current code follows the paths in the MBN. All 24 cards from `15.0.0.864` passed offline tests. An override on a phone running that build remains unverified.
+China hardware (PJZ110) on the international ROM (CPH2653). **The same card number can use different files.** On `15.0.0.864`, card 0542 uses `0542_0_0_res.dat` and `0542_0_0_cmn.dat`. On `16.0.10.600`, both names have one fewer `_0`. Starting with 1.4.17, both Android and desktop use the matching pair of paths in the firmware's MBN. If the mounted directories yield no cards, Android reads them directly from the active slot's modem firmware partition in read-only mode.
+
+**OxygenOS 15 device test.** [XDA tester tsun9100](https://xdaforums.com/t/root-rfcard-studio-more-lte-ca-en-dc-and-nr-ca-combos-from-the-rf-cards-your-qualcomm-phone-already-carries.4813740/post-90885485) wrote an override for card 0542 with 1.4.17-beta.2 on `15.0.0.864`. After the modem restarted, the app found 24 cards in the mounted firmware. The RES read back from the modem matched the offline build byte for byte, and the CMN matched the original. The app showed 132 → 747 LTE CA, 64 → 427 EN-DC and 66 → 1,606 NR-CA records. The report showed three active LTE carriers on Chunghwa Telecom (20, 10 and 20 MHz) and no spontaneous modem crashes.
 
 Every version below was checked offline on all 43 cards.
 
@@ -245,7 +247,7 @@ See [route verification](docs/route-replay.md) for the changes to route ordering
 | [`core/…/rfcard`](core/src/main/kotlin/im/hiroki/rfcardstudio/rfcard) | Reading RF cards and building the override; the Android app and the desktop app share it |
 | [`app/…/modem`](app/src/main/java/im/hiroki/rfcardstudio/modem) | Android: root, the modem's file system, backup, restart |
 | [`app/…/ui`](app/src/main/java/im/hiroki/rfcardstudio/ui) | Android: the interface (Jetpack Compose) |
-| [`helper`](helper) | Android: the root helper in C. It can write only `/rfc/NNNN_0_res.dat` and `_0_cmn.dat` |
+| [`helper`](helper) | Android root helper in C. Under `/rfc/` it can write only the RES and CMN pairs with `_0` or `_0_0` names. |
 | [`desktop/…/diag`](desktop/src/main/kotlin/im/hiroki/rfcardstudio/diag) | Desktop: DIAG over USB, a serial port or adb, and the modem's file system over it |
 | [`desktop/…/desktop`](desktop/src/main/kotlin/im/hiroki/rfcardstudio/desktop) | Desktop: the window (Compose Multiplatform) and a command line |
 
@@ -276,8 +278,7 @@ another tool. Before it writes, removes or restores anything it backs up what is
 a change takes effect when you restart the phone. It does not do the B28 / n28 sub-bands, SM8650's older cards or
 the partition backup; those are the Android app's.
 
-The packages are on the [releases page](https://github.com/jason5545/rfcard-studio/releases). Versions 1.4.10, 1.4.11 and 1.4.16 updated only the Android app.
-For Android version 1.4.16, use the [1.4.15 desktop installers](https://github.com/jason5545/rfcard-studio/releases/tag/v1.4.15).
+The Android and desktop packages are on the [releases page](https://github.com/jason5545/rfcard-studio/releases).
 Download a DMG for macOS (Apple Silicon, signed with a Developer ID and notarized by Apple), an MSI for
 Windows (x64) and a DEB for Linux (amd64). Each carries adb. The Windows package is not signed: SmartScreen asks
 before it runs the installer («More info», then «Run anyway»). From the source:

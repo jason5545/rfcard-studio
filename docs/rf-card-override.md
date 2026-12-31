@@ -19,8 +19,9 @@ it, the app searches both mounts.
 If neither mount yields an RF card MBN, the Android app reads the FAT directory directly from the active
 `modem_a` or `modem_b` partition. It checks `ro.boot.slot_suffix` and stops if the slot is unknown. It reads
 only the filesystem metadata and RF card files, without changing any mount or writing to the firmware.
-Reports show the source and card count, or the step that failed. This path was tested offline using both
-OnePlus 13 firmware images below. It still needs confirmation on a phone with an inaccessible RF directory.
+Reports show the source and card count from the most recent phone check, or the step that failed.
+In offline tests with both slots, every MBN read this way matched the files extracted from the two
+OnePlus 13 firmware images below.
 
 Each MBN is ELF32 with an MCFG segment holding two Large-EFS items:
 
@@ -32,8 +33,9 @@ Neither is in EFS by default. When **both** are, the modem reads them instead of
 The outer filename `rf_config_0542_0_0.mbn` is identical in two OnePlus 13 global builds. The paths inside differ.
 All 24 cards in `CPH2653_15.0.0.864(EX01)` use `/rfc/XXXX_0_0_res.dat` and `/rfc/XXXX_0_0_cmn.dat`.
 All 43 in `CPH2653_16.0.10.600(EX01)` use the shorter names above. Both apps select a single matching pair for the
-active card from its MBN and use those paths throughout. On the 15 build, only offline generation and simulated
-EFS operations have been tested. Whether that modem loads an override still needs a device test.
+active card from its MBN and use those paths throughout. In the [OxygenOS 15 device report](https://xdaforums.com/t/root-rfcard-studio-more-lte-ca-en-dc-and-nr-ca-combos-from-the-rf-cards-your-qualcomm-phone-already-carries.4813740/post-90885485),
+the last check used the mounted firmware. The app read both `0542_0_0` files back from EFS after the modem
+restarted. The RES matched the offline build and the CMN matched the stock file.
 
 SM8850 and SM8975 cards (OnePlus 15, 15R and 16, POCO F8 Ultra) also hold `/rfc/device_lut/` and `/rfc/device_settings/` files: which
 settings go with which RF part. The app leaves them alone. The modem loads the MBN with an override in place as well, and
